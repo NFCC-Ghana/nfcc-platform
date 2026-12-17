@@ -48,7 +48,8 @@ _MIN_FLOOD_FRACTION = 0.01
 # months, Tamale "flooded" 49-56 km2 every December and January (2025 and
 # 2026), the source of 106 false "flood confirmed" outcomes and 92 EXTREME
 # fused tiers on 7 Nov-14 Dec 2026. New water must now be new against BOTH
-# the recent baseline and the same season in earlier years.
+# the recent baseline and the darkest the pixel was in the same season in
+# earlier years.
 _SEASONAL_BASELINE_YEARS = 3
 _SEASONAL_WINDOW_PAD_DAYS = 12
 
@@ -291,7 +292,14 @@ class SentinelProcessor:
                 return img.select(["VH", "VV"]).focalMedian(30, "circle", "meters")
 
             before = before_collection.map(smooth).median()
-            season = season_collection.map(smooth).median()
+            # The darkest the pixel has been in that season: a pixel that was
+            # already radar-dark in any earlier year (seasonal wetland, dry
+            # bare field) is not new water. With the median, leftover
+            # dry-season change at Tamale still reached 3.25 km2 on 14 Dec
+            # 2026, just over its 3.13 km2 floor; with the minimum it stays
+            # at 0.00-0.09 km2 over 14 dry-season dates, while the Mepe
+            # spill is still detected (2.74 km2 against a 1.23 floor).
+            season = season_collection.map(smooth).min()
             after = after_collection.map(smooth).median()
             vh_diff = before.select("VH").subtract(after.select("VH"))
             vv_diff = before.select("VV").subtract(after.select("VV"))

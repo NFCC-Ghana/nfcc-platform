@@ -29,6 +29,9 @@ CASES = [
     ("Tamale, dry December", 9.4, -0.84, 0.08, "2026-12-15", False),
     ("Tamale, dry December", 9.4, -0.84, 0.08, "2025-12-15", False),
     ("Tamale, dry January", 9.4, -0.84, 0.08, "2026-01-15", False),
+    ("Mepe, Akosombo spill", 6.083, 0.483, 0.05, "2023-10-31", True),
+    ("Tamale, dry December", 9.4, -0.84, 0.08, "2026-12-14", False),
+    ("Tamale, dry February", 9.4, -0.84, 0.08, "2026-02-01", False),
     ("Ho, dry March", 6.6, 0.47, 0.05, "2026-03-15", False),
 ]
 
