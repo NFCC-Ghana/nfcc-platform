@@ -28,12 +28,13 @@ persistent store (Firestore/Cloud SQL) later.
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Security
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Security
 from pydantic import BaseModel, Field
 
 from src.api.auth import approval_key_header, enforce_approval_key, verify_api_key
 from src.alerts.engine import AlertEngine
 from src.alerts.formatter import calculate_score, get_risk_tier
+from src.alerts.reviewer_notify import notify_reviewer, should_notify
 from src.config.settings import settings
 from src.exposure.community_names import get_affected_communities
 from src.exposure.impact_estimator import impact_estimator
@@ -42,6 +43,7 @@ from src.database.alert_db import (
     expire_stale_pending_alerts,
     get_pending_alert,
     get_pending_alerts,
+    get_waiting_alert_tiers,
     pending_alert_age_hours,
     save_pending_alert,
     supersede_pending_alerts,
@@ -244,7 +246,7 @@ class ReviewDecision(BaseModel):
 
 
 @router.post("/assess", dependencies=[Depends(verify_api_key)])
-async def assess_district(request: AssessRequest):
+async def assess_district(request: AssessRequest, background_tasks: BackgroundTasks):
     """Run a real risk assessment and, if it's at least MODERATE, queue it
     for human review - never sends anything itself."""
     score = (
@@ -258,7 +260,9 @@ async def assess_district(request: AssessRequest):
     # same district and signal, including when conditions have eased below
     # the review threshold.
     superseded = 0
+    waiting_tiers = []
     if not request.exercise:
+        waiting_tiers = get_waiting_alert_tiers(request.location, request.basis)
         superseded = supersede_pending_alerts(request.location, request.basis)
 
     if score < _REVIEW_THRESHOLD:
@@ -325,6 +329,17 @@ async def assess_district(request: AssessRequest):
         response_guidance=response_guidance,
         basis=request.basis,
     )
+    # Tell the reviewer, after the response, so a slow Telegram call
+    # never delays or breaks the risk job.
+    if not request.exercise and should_notify(risk_tier, waiting_tiers):
+        background_tasks.add_task(
+            notify_reviewer,
+            alert_id,
+            request.location,
+            risk_tier,
+            score,
+            request.basis,
+        )
     logger.info(
         f"Queued pending alert #{alert_id} for {request.location} "
         f"(score={score}, tier={risk_tier}, basis={request.basis}, "

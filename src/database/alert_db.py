@@ -434,6 +434,18 @@ def expire_stale_pending_alerts(max_age_hours: float) -> int:
         return cursor.rowcount
 
 
+def get_waiting_alert_tiers(location: str, basis: str) -> List[str]:
+    """Tiers of the real alerts still waiting for this district and signal."""
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT risk_tier FROM pending_alerts WHERE status = 'pending' "
+            "AND location = ? AND basis = ? AND cap_status = 'Actual'",
+            (location, basis),
+        )
+        return [row[0] for row in cursor.fetchall()]
+
+
 def supersede_pending_alerts(location: str, basis: str) -> int:
     """Retire older real pending alerts for the same district and signal.
 
