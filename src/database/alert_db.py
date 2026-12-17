@@ -5,7 +5,7 @@ import logging
 import secrets
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -407,6 +407,59 @@ def transition_pending_alert_status(
         )
         conn.commit()
         return cursor.rowcount == 1
+
+
+def expire_stale_pending_alerts(max_age_hours: float) -> int:
+    """Mark pending alerts older than max_age_hours as 'expired'.
+
+    An assessment describes the next 24 h of rain or the last 3 days
+    already fallen, so an old one is about weather that has passed. It is
+    recorded as expired by the system, not dismissed, so the record shows
+    that no person ever judged it. Returns the number of rows expired.
+    """
+    now = datetime.now()
+    cutoff = (now - timedelta(hours=max_age_hours)).isoformat()
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE pending_alerts SET status = 'expired', reviewed_at = ?, "
+            "reviewed_by = ? WHERE status = 'pending' AND created_at < ?",
+            (
+                now.isoformat(),
+                f"system: not reviewed within {max_age_hours:g} h",
+                cutoff,
+            ),
+        )
+        conn.commit()
+        return cursor.rowcount
+
+
+def supersede_pending_alerts(location: str, basis: str) -> int:
+    """Retire older real pending alerts for the same district and signal.
+
+    The risk job runs every 3 hours, so without this one wet spell queued
+    the same district again and again (Cape Coast CRITICAL 13 times). Only
+    the newest assessment is worth a reviewer's time. Exercise alerts are
+    left alone. Returns the number of rows superseded.
+    """
+    now = datetime.now().isoformat()
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE pending_alerts SET status = 'superseded', reviewed_at = ?, "
+            "reviewed_by = 'system: replaced by a newer assessment' "
+            "WHERE status = 'pending' AND location = ? AND basis = ? "
+            "AND cap_status = 'Actual'",
+            (now, location, basis),
+        )
+        conn.commit()
+        return cursor.rowcount
+
+
+def pending_alert_age_hours(alert: Dict[str, Any]) -> float:
+    """Hours since a pending_alerts row was queued."""
+    created = datetime.fromisoformat(alert["created_at"])
+    return (datetime.now() - created).total_seconds() / 3600
 
 
 def get_total_alerts_count(location_filter: Optional[str] = None) -> int:

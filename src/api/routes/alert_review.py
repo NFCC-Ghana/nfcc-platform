@@ -39,9 +39,12 @@ from src.exposure.community_names import get_affected_communities
 from src.exposure.impact_estimator import impact_estimator
 from src.hydrology.sentinel_processor import sentinel_processor
 from src.database.alert_db import (
+    expire_stale_pending_alerts,
     get_pending_alert,
     get_pending_alerts,
+    pending_alert_age_hours,
     save_pending_alert,
+    supersede_pending_alerts,
     transition_pending_alert_status,
 )
 
@@ -213,6 +216,29 @@ class AssessRequest(BaseModel):
     )
 
 
+def _refuse_if_stale(alert_id: int, pending: dict) -> None:
+    """Never send an alert about weather that has passed.
+
+    An alert older than ALERT_REVIEW_TTL_HOURS is expired and the approval
+    refused, even if the queue page was left open from before it went
+    stale. The fix is a fresh assessment, not approving the old one."""
+    age = pending_alert_age_hours(pending)
+    ttl = settings.ALERT_REVIEW_TTL_HOURS
+    if age <= ttl:
+        return
+    transition_pending_alert_status(
+        alert_id, "pending", "expired", f"system: not reviewed within {ttl:g} h"
+    )
+    raise HTTPException(
+        status_code=409,
+        detail=(
+            f"Alert #{alert_id} is {age:.0f} h old (limit {ttl:g} h) and has "
+            "expired. It describes weather that has passed; run a fresh "
+            "assessment instead."
+        ),
+    )
+
+
 class ReviewDecision(BaseModel):
     reviewed_by: str = Field(default="dashboard", description="Who made this decision")
 
@@ -228,6 +254,13 @@ async def assess_district(request: AssessRequest):
     )
     risk_tier = get_risk_tier(score)
 
+    # The newest assessment replaces any older one still waiting for the
+    # same district and signal, including when conditions have eased below
+    # the review threshold.
+    superseded = 0
+    if not request.exercise:
+        superseded = supersede_pending_alerts(request.location, request.basis)
+
     if score < _REVIEW_THRESHOLD:
         return {
             "queued": False,
@@ -236,6 +269,7 @@ async def assess_district(request: AssessRequest):
             "risk_tier": risk_tier,
             "basis": request.basis,
             "reason": f"Score {score} below review threshold ({_REVIEW_THRESHOLD})",
+            "superseded": superseded,
         }
 
     message = _DEFAULT_MESSAGES.get(risk_tier, "Flood alert issued.")
@@ -310,6 +344,7 @@ async def assess_district(request: AssessRequest):
         "affected_communities": affected_communities,
         "response_guidance": response_guidance,
         "basis": request.basis,
+        "superseded": superseded,
     }
 
 
@@ -390,7 +425,11 @@ async def create_exercise_alert(request: ExerciseRequest):
 
 @router.get("/pending")
 async def list_pending_alerts(status: str = "pending"):
-    """List review-queue alerts. status='all' returns every status."""
+    """List review-queue alerts. status='all' returns every status.
+
+    Alerts older than ALERT_REVIEW_TTL_HOURS are expired first, so the
+    queue only ever shows alerts that are still about current weather."""
+    expire_stale_pending_alerts(settings.ALERT_REVIEW_TTL_HOURS)
     alerts = get_pending_alerts(status=None if status == "all" else status)
     return {"count": len(alerts), "alerts": alerts}
 
@@ -418,6 +457,8 @@ async def approve_pending_alert(
             status_code=409,
             detail=f"Alert #{alert_id} already {pending['status']}",
         )
+
+    _refuse_if_stale(alert_id, pending)
 
     if pending.get("cap_status") == _CAP_STATUS_EXERCISE:
         # Exercise alerts NEVER reach AlertEngine.process() - not even a

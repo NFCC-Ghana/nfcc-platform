@@ -209,6 +209,12 @@ class Settings:
     ALERT_THRESHOLD_HIGH: int = get_env_int("ALERT_THRESHOLD_HIGH", 50) or 50
     ALERT_THRESHOLD_CRITICAL: int = get_env_int("ALERT_THRESHOLD_CRITICAL", 70) or 70
     ALERT_THRESHOLD_EXTREME: int = get_env_int("ALERT_THRESHOLD_EXTREME", 85) or 85
+    # How long a queued alert stays approvable. Every assessment is about
+    # the next 24 h of rain or the last 3 days already fallen, so after a
+    # day it describes weather that has passed: approving it would send an
+    # evacuation message about old rain. 165 such alerts (19 Sep - 7 Dec
+    # 2026) sat unreviewed in the queue before this existed.
+    ALERT_REVIEW_TTL_HOURS: int = get_env_int("ALERT_REVIEW_TTL_HOURS", 24) or 24
 
     # Observability
     ENABLE_METRICS: bool = get_env_bool("ENABLE_METRICS", False)
