@@ -321,6 +321,11 @@ def _record_prediction(api_url: str, district: str, precipitation: float) -> Non
 def run(api_url: str) -> int:
     queued_count = 0
     failures = 0
+    # Districts for which no assessment reached the API. A warning system
+    # that cannot assess a district must say so: before this, a total API
+    # outage logged 18 failures against a threshold of 27 and the job
+    # stayed green for days (14-17 Dec 2026).
+    unassessed: list[str] = []
 
     for district, (lat, lon) in DISTRICT_COORDS.items():
         try:
@@ -346,12 +351,16 @@ def run(api_url: str) -> int:
         fluvial_risk = get_fluvial_risk(api_url, district)
 
         if forecast_precip is None and antecedent_precip is None and fluvial_risk is None:
+            logger.error(f"No signal available for {district}; not assessed")
+            unassessed.append(district)
             continue
 
         district_queued = False
+        assessed = False
 
         if forecast_precip is not None:
             result = _assess(api_url, district, forecast_precip, "forecast_next_24h")
+            assessed = assessed or result is not None
             if result is None:
                 failures += 1
             elif result.get("queued"):
@@ -369,6 +378,7 @@ def run(api_url: str) -> int:
 
         if antecedent_precip is not None:
             result = _assess(api_url, district, antecedent_precip, antecedent_basis)
+            assessed = assessed or result is not None
             if result is None:
                 failures += 1
             elif result.get("queued"):
@@ -396,6 +406,7 @@ def run(api_url: str) -> int:
                 "dam_river_pathway",
                 score_override=fluvial_risk,
             )
+            assessed = assessed or result is not None
             if result is None:
                 failures += 1
             elif result.get("queued"):
@@ -411,6 +422,9 @@ def run(api_url: str) -> int:
                     f"(dam_river_pathway) -> score={result.get('score')} - "
                     f"{result.get('reason')}"
                 )
+
+        if not assessed:
+            unassessed.append(district)
 
         if district_queued:
             queued_count += 1
@@ -458,13 +472,35 @@ def run(api_url: str) -> int:
         f"Done. {queued_count} district(s) queued for human review, "
         f"{failures} failure(s) out of {len(DISTRICT_COORDS)} checked."
     )
-    return 1 if failures >= len(DISTRICT_COORDS) * 3 else 0
+    if unassessed:
+        logger.error(
+            f"FAILED: {len(unassessed)} of {len(DISTRICT_COORDS)} district(s) "
+            f"not assessed: {', '.join(unassessed)}"
+        )
+        return 1
+    return 0
+
+
+def api_is_healthy(api_url: str) -> bool:
+    """True if the API answers /health with 200. Checked once before the
+    run so an outage fails the job at once, with the reason in the log."""
+    try:
+        r = requests.get(f"{api_url}/health", timeout=30)
+    except Exception as e:
+        logger.error(f"API unreachable at {api_url}: {e}")
+        return False
+    if r.status_code != 200:
+        logger.error(f"API unhealthy at {api_url}: HTTP {r.status_code} {r.text[:200]!r}")
+        return False
+    return True
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--api-url", default=DEFAULT_API_URL)
     args = parser.parse_args()
+    if not api_is_healthy(args.api_url):
+        return 1
     return run(args.api_url)
 
 
