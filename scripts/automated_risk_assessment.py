@@ -78,6 +78,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import time
 import logging
 import os
 import sys
@@ -481,18 +482,25 @@ def run(api_url: str) -> int:
     return 0
 
 
-def api_is_healthy(api_url: str) -> bool:
-    """True if the API answers /health with 200. Checked once before the
-    run so an outage fails the job at once, with the reason in the log."""
-    try:
-        r = requests.get(f"{api_url}/health", timeout=30)
-    except Exception as e:
-        logger.error(f"API unreachable at {api_url}: {e}")
-        return False
-    if r.status_code != 200:
-        logger.error(f"API unhealthy at {api_url}: HTTP {r.status_code} {r.text[:200]!r}")
-        return False
-    return True
+def api_is_healthy(api_url: str, attempts: int = 3, timeout: float = 90) -> bool:
+    """True once the API answers /health with 200. Checked before the run so
+    an outage fails the job at once, with the reason in the log. The service
+    sleeps when idle, and waking it (start + database restore) can take up
+    to a minute, so each attempt waits up to `timeout` seconds."""
+    for attempt in range(1, attempts + 1):
+        try:
+            r = requests.get(f"{api_url}/health", timeout=timeout)
+            if r.status_code == 200:
+                return True
+            logger.error(
+                f"API unhealthy at {api_url} (attempt {attempt}): "
+                f"HTTP {r.status_code} {r.text[:200]!r}"
+            )
+        except Exception as e:
+            logger.error(f"API unreachable at {api_url} (attempt {attempt}): {e}")
+        if attempt < attempts:
+            time.sleep(20)
+    return False
 
 
 def main() -> int:

@@ -3,7 +3,8 @@
 A known flood must be detected and known dry scenes must not be. Unit tests
 mock Earth Engine, so they cannot catch a detector that is wrong about the
 real world (the 5 cm analysis area, and the dry-season Tamale floods of
-Nov-Dec 2026, both passed the unit tests). Needs Earth Engine credentials.
+Nov-Dec 2026, both passed the unit tests). For the detection rate on many
+real floods see research/flood_experiments/sar_baseline_eval.py. Needs Earth Engine credentials.
 
     python scripts/check_sentinel_live.py
 
