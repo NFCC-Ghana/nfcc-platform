@@ -65,9 +65,15 @@ def test_healthy_run_passes():
 
 
 def test_health_check_reports_outage():
-    with patch("requests.get", return_value=_resp(503)):
+    with (
+        patch("requests.get", return_value=_resp(503)),
+        patch.object(script.time, "sleep"),
+    ):
         assert script.api_is_healthy("https://fake-api.example") is False
-    with patch("requests.get", side_effect=requests.ConnectionError("dns")):
+    with (
+        patch("requests.get", side_effect=requests.ConnectionError("dns")),
+        patch.object(script.time, "sleep"),
+    ):
         assert script.api_is_healthy("https://fake-api.example") is False
     with patch("requests.get", return_value=_resp(200)):
         assert script.api_is_healthy("https://fake-api.example") is True
@@ -76,8 +82,17 @@ def test_health_check_reports_outage():
 def test_main_stops_before_assessing_when_api_is_down():
     with (
         patch("requests.get", return_value=_resp(503)),
+        patch.object(script.time, "sleep"),
         patch.object(script, "run") as run,
         patch("sys.argv", ["x", "--api-url", "https://fake-api.example"]),
     ):
         assert script.main() == 1
         run.assert_not_called()
+
+
+def test_health_check_waits_for_a_cold_start():
+    """The service sleeps when idle; the first call may time out while it
+    starts and restores its databases."""
+    seq = [requests.ReadTimeout("starting"), _resp(200)]
+    with patch("requests.get", side_effect=seq), patch.object(script.time, "sleep"):
+        assert script.api_is_healthy("https://fake-api.example") is True

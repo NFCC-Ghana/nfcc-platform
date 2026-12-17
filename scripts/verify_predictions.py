@@ -35,6 +35,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import time
 import logging
 import os
 import sys
@@ -57,6 +58,7 @@ _API_KEY = os.getenv("NFCC_API_KEY", "")
 
 def _auth_headers() -> dict:
     return {"X-API-Key": _API_KEY} if _API_KEY else {}
+
 
 _MIN_AGE_DAYS = 3
 _MAX_AGE_DAYS = 30
@@ -86,6 +88,18 @@ def _news_confirmed(api_url: str, sources: tuple = ("ReliefWeb", "GDELT")) -> li
         for p in resp.json().get("predictions", [])
         if any(s in (p.get("outcome_source") or "") for s in sources)
     ]
+
+
+def _wake(api_url: str) -> None:
+    """The service sleeps when idle; the first request starts it and
+    restores its databases, which can take up to a minute."""
+    for _ in range(3):
+        try:
+            if requests.get(f"{api_url}/health", timeout=90).status_code == 200:
+                return
+        except Exception as e:
+            logger.warning(f"Waiting for the API to wake: {e}")
+        time.sleep(20)
 
 
 def run(
@@ -175,6 +189,7 @@ def main() -> int:
         help="Re-check every prediction confirmed by Sentinel-1, at any age.",
     )
     args = parser.parse_args()
+    _wake(args.api_url)
     return run(
         args.api_url,
         reverify_news=args.reverify_news,

@@ -239,6 +239,15 @@ def build_evidence(tier: str, situation: dict):
 # flood-mapping practice values SAR confirmation far more than SAR
 # absence. See SATELLITE_CONFIRMED_WEIGHT for the positive case.
 _SATELLITE_NO_DETECTION_RISK = 20.0
+
+# A Sentinel-1 detection on its own is one radar pass judged by a heuristic
+# validated on few real floods, so like rainfall (RAINFALL_WEIGHT's comment
+# in multi_source_confidence.py) it must not reach EXTREME without
+# corroboration. 80 is CRITICAL (70-84); the noisy-OR across pathways lifts
+# it past 85 as soon as any other pathway reads 30 or more. Before the
+# same-season baseline, a lone false detection at Tamale made 92 dry-season
+# cards EXTREME (Nov-Dec 2026).
+_SATELLITE_DETECTION_RISK = 80.0
 _SATELLITE_NO_DETECTION_WEIGHT = 0.3
 
 
@@ -302,7 +311,7 @@ def build_confidence(
                 display_name="satellite-derived indicators",
                 applicable=True,
                 available=True,
-                risk_0_100=95.0,
+                risk_0_100=_SATELLITE_DETECTION_RISK,
                 weight=SATELLITE_CONFIRMED_WEIGHT,
             )
         )

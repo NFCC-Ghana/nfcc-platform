@@ -10,11 +10,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from slowapi.errors import RateLimitExceeded
+from starlette.concurrency import run_in_threadpool
 
 from src.alerts.engine import AlertEngine
 from src.api.auth import limiter
 from src.api.explain import router as explain_router
 from src.api.health import router as health_router
+from src.api.maintenance import SAFE_METHODS, writes_frozen
 from src.api.dam_router import router as dam_router
 from src.api.routes.forecast import router as forecast_router
 from src.api.routes.explain_fusion import router as explain_fusion_router
@@ -151,6 +153,21 @@ async def add_security_headers(request: Request, call_next):
         "max-age=31536000; includeSubDomains"
     )
     return response
+
+
+# Write freeze during deploys - see src/api/maintenance.py.
+@app.middleware("http")
+async def refuse_writes_during_deploy(request: Request, call_next):
+    if request.method not in SAFE_METHODS and await run_in_threadpool(writes_frozen):
+        return JSONResponse(
+            status_code=503,
+            content={
+                "detail": "A deploy is in progress; changes are paused. "
+                "Retry in a minute."
+            },
+            headers={"Retry-After": "60"},
+        )
+    return await call_next(request)
 
 
 # Root endpoint

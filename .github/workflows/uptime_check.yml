@@ -17,12 +17,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Check /health (3 tries, 20 s apart)
+      - name: Check /health (3 tries, 20 s apart, 90 s each for a cold start)
         env:
           API_URL: https://nfcc-platform-355353600602.europe-west1.run.app
         run: |
           for i in 1 2 3; do
-            code=$(curl -s -o body.txt -w "%{http_code}" --max-time 30 "$API_URL/health" || echo 000)
+            code=$(curl -s -o body.txt -w "%{http_code}" --max-time 90 "$API_URL/health" || echo 000)
             if [ "$code" = "200" ]; then echo "Healthy (try $i)"; exit 0; fi
             echo "Try $i: HTTP $code"; head -c 300 body.txt || true; echo
             sleep 20
