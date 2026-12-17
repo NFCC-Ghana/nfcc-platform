@@ -8,6 +8,12 @@ on:
     # age (see scripts/verify_predictions.py's _MIN_AGE_DAYS).
     - cron: "0 6 * * *"
   workflow_dispatch:
+    inputs:
+      reverify:
+        description: "Re-check predictions already marked confirmed, at any age"
+        type: choice
+        default: none
+        options: [none, satellite, news]
 
 # Least-privilege default (CodeQL flagged its absence): this workflow
 # calls the live API and writes to the app's own database via that API,
@@ -34,4 +40,10 @@ jobs:
       - name: Run automated outcome verification
         env:
           NFCC_API_KEY: ${{ secrets.NFCC_API_KEY }}
-        run: python scripts/verify_predictions.py
+          REVERIFY: ${{ inputs.reverify || 'none' }}
+        run: |
+          if [ "$REVERIFY" = "none" ]; then
+            python scripts/verify_predictions.py
+          else
+            python scripts/verify_predictions.py --reverify-$REVERIFY
+          fi
