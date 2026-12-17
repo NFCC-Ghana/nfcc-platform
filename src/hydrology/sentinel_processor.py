@@ -36,6 +36,22 @@ _DISTRICT_SAR_RADIUS = {"Kumasi": 0.08, "Tamale": 0.08}
 # SAR_MIN_KM2), against a 0.1-0.16 degree box of roughly 120-310 km2.
 _MIN_FLOOD_KM2 = 1.0
 
+# ...and at least this share of the analysis box. A fixed 1 km2 floor is
+# 0.8% of the default box but only 0.3% of Tamale's larger one, where
+# leftover dry-season change reached 1.5-2.2 km2 (Dec 2026, Jan 2026).
+# The Mepe spill (25 Oct 2023) was 4% of its box.
+_MIN_FLOOD_FRACTION = 0.01
+
+# Same-season baseline: the same window in each of the previous years,
+# +-12 days. The savanna north dries out between October and January, and
+# dry bare soil is radar-dark like water: against only the previous two
+# months, Tamale "flooded" 49-56 km2 every December and January (2025 and
+# 2026), the source of 106 false "flood confirmed" outcomes and 92 EXTREME
+# fused tiers on 7 Nov-14 Dec 2026. New water must now be new against BOTH
+# the recent baseline and the same season in earlier years.
+_SEASONAL_BASELINE_YEARS = 3
+_SEASONAL_WINDOW_PAD_DAYS = 12
+
 # JRC Global Surface Water occurrence (% of months observed as water) at or
 # above which a pixel is permanent water or sea, not flooding.
 _PERMANENT_WATER_OCCURRENCE = 50
@@ -94,6 +110,13 @@ def _confidence_from_sar_margins(
     vv_margin = (vv_diff_mean - _VV_THRESHOLD_DB) / _VV_THRESHOLD_DB
     distance_from_boundary = abs((vh_margin + vv_margin) / 2)
     return round(min(0.90, 0.55 + 0.35 * min(1.0, distance_from_boundary)), 2)
+
+
+def _detection_floor(radius_deg: float, lat: float) -> tuple:
+    """Area of the +-radius_deg box (km2) and the new-water area needed to
+    call a flood there: at least 1 km2 and at least 1% of the box."""
+    area = (2 * radius_deg * 111.32) ** 2 * float(np.cos(np.radians(lat)))
+    return area, max(_MIN_FLOOD_KM2, _MIN_FLOOD_FRACTION * area)
 
 
 class SentinelProcessor:
@@ -235,14 +258,45 @@ class SentinelProcessor:
                     f"no same-orbit Sentinel-1 baseline between {baseline_start} "
                     f"and {baseline_end}",
                 )
+            season_collection = None
+            for k in range(1, _SEASONAL_BASELINE_YEARS + 1):
+                pad = timedelta(days=365 * k)
+                window = s1.filterDate(
+                    (
+                        reference_date
+                        - timedelta(days=12)
+                        - pad
+                        - timedelta(days=_SEASONAL_WINDOW_PAD_DAYS)
+                    ).strftime("%Y-%m-%d"),
+                    (
+                        reference_date - pad + timedelta(days=_SEASONAL_WINDOW_PAD_DAYS)
+                    ).strftime("%Y-%m-%d"),
+                ).filter(same_pass)
+                season_collection = (
+                    window
+                    if season_collection is None
+                    else season_collection.merge(window)
+                )
+            if season_collection.size().getInfo() == 0:
+                # Without the same-season check, northern districts report
+                # dry-season drying as flooding, so say "unavailable"
+                # rather than risk a false detection.
+                return self._unavailable(
+                    label,
+                    "no same-orbit Sentinel-1 image for the same season in the "
+                    f"previous {_SEASONAL_BASELINE_YEARS} years",
+                )
 
             def smooth(img):
                 return img.select(["VH", "VV"]).focalMedian(30, "circle", "meters")
 
             before = before_collection.map(smooth).median()
+            season = season_collection.map(smooth).median()
             after = after_collection.map(smooth).median()
             vh_diff = before.select("VH").subtract(after.select("VH"))
             vv_diff = before.select("VV").subtract(after.select("VV"))
+            season_vh_diff = season.select("VH").subtract(after.select("VH"))
+            season_vv_diff = season.select("VV").subtract(after.select("VV"))
 
             land = (
                 ee.Image("JRC/GSW1_4/GlobalSurfaceWater")
@@ -253,6 +307,8 @@ class SentinelProcessor:
             water = (
                 vh_diff.gt(_VH_THRESHOLD_DB)
                 .And(vv_diff.gt(_VV_THRESHOLD_DB))
+                .And(season_vh_diff.gt(_VH_THRESHOLD_DB))
+                .And(season_vv_diff.gt(_VV_THRESHOLD_DB))
                 .And(after.select("VH").lt(_WATER_VH_MAX_DB))
                 .And(land)
             )
@@ -282,15 +338,19 @@ class SentinelProcessor:
             diff = stats.get("diff") or {}
             confidence = _confidence_from_sar_margins(diff.get("VH"), diff.get("VV"))
 
+            analysis_area_km2, min_flood_km2 = _detection_floor(radius_deg, lat)
             return {
                 "district": label,
-                "water_detected": area_km2 >= _MIN_FLOOD_KM2,
+                "water_detected": bool(area_km2 >= min_flood_km2),
                 "flood_extent_km2": round(area_km2, 2),
+                "min_flood_km2": round(float(min_flood_km2), 2),
                 "acquisition_date": f"{after_start} to {after_end}",
                 "baseline_date": f"{baseline_start} to {baseline_end}",
-                "analysis_area_km2": round(
-                    (2 * radius_deg * 111.32) ** 2 * np.cos(np.radians(lat)), 1
+                "seasonal_baseline": (
+                    f"same window +-{_SEASONAL_WINDOW_PAD_DAYS} days in the previous "
+                    f"{_SEASONAL_BASELINE_YEARS} years"
                 ),
+                "analysis_area_km2": round(float(analysis_area_km2), 1),
                 "source": "Sentinel-1 SAR",
                 "confidence": confidence,
             }
