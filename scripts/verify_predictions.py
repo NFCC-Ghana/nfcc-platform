@@ -69,7 +69,7 @@ def _age_days(predicted_at: str, now: datetime) -> float:
     return (now - predicted_dt).total_seconds() / 86400.0
 
 
-def _news_confirmed(api_url: str) -> list:
+def _news_confirmed(api_url: str, sources: tuple = ("ReliefWeb", "GDELT")) -> list:
     """Predictions marked flood_confirmed by ReliefWeb or GDELT. Before the
     ReliefWeb query required every term (src/verification/
     reliefweb_client.py), it matched almost any report, so these labels
@@ -84,14 +84,24 @@ def _news_confirmed(api_url: str) -> list:
     return [
         p
         for p in resp.json().get("predictions", [])
-        if any(s in (p.get("outcome_source") or "") for s in ("ReliefWeb", "GDELT"))
+        if any(s in (p.get("outcome_source") or "") for s in sources)
     ]
 
 
-def run(api_url: str, reverify_news: bool = False) -> int:
+def run(
+    api_url: str, reverify_news: bool = False, reverify_satellite: bool = False
+) -> int:
+    reverify = reverify_news or reverify_satellite
     try:
-        if reverify_news:
-            pending = _news_confirmed(api_url)
+        if reverify:
+            sources = ()
+            if reverify_news:
+                sources += ("ReliefWeb", "GDELT")
+            if reverify_satellite:
+                # Before the same-season baseline (sentinel_processor.py),
+                # dry-season drying at Tamale read as new water.
+                sources += ("Sentinel-1",)
+            pending = _news_confirmed(api_url, sources)
         else:
             resp = requests.get(
                 f"{api_url}/v1/predictions",
@@ -112,7 +122,7 @@ def run(api_url: str, reverify_news: bool = False) -> int:
 
     for prediction in pending:
         age = _age_days(prediction["predicted_at"], now)
-        if not reverify_news and (age < _MIN_AGE_DAYS or age > _MAX_AGE_DAYS):
+        if not reverify and (age < _MIN_AGE_DAYS or age > _MAX_AGE_DAYS):
             skipped += 1
             continue
 
@@ -159,8 +169,17 @@ def main() -> int:
         action="store_true",
         help="Re-check every prediction confirmed by ReliefWeb or GDELT, at any age.",
     )
+    parser.add_argument(
+        "--reverify-satellite",
+        action="store_true",
+        help="Re-check every prediction confirmed by Sentinel-1, at any age.",
+    )
     args = parser.parse_args()
-    return run(args.api_url, reverify_news=args.reverify_news)
+    return run(
+        args.api_url,
+        reverify_news=args.reverify_news,
+        reverify_satellite=args.reverify_satellite,
+    )
 
 
 if __name__ == "__main__":
