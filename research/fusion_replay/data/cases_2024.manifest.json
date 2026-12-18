@@ -1,0 +1,115 @@
+{
+ "file": "cases_2024.csv",
+ "sha256": "cd014646ead046f6efe2fb5ee18fd334216a3415861f794135d88e7fafc598f7",
+ "rows": 365,
+ "built_utc": "2026-12-18T04:52:56+00:00",
+ "repository_commit": "b24086ea4c7eb1fbdc9203e768aaf04a8f0ffc09",
+ "box": [
+  -0.7,
+  5.3,
+  0.3,
+  6.0
+ ],
+ "land_points": [
+  {
+   "lat": 5.425,
+   "lon": -0.575
+  },
+  {
+   "lat": 5.675,
+   "lon": -0.575
+  },
+  {
+   "lat": 5.675,
+   "lon": -0.325
+  },
+  {
+   "lat": 5.675,
+   "lon": -0.075
+  },
+  {
+   "lat": 5.925,
+   "lon": -0.575
+  },
+  {
+   "lat": 5.925,
+   "lon": -0.325
+  },
+  {
+   "lat": 5.925,
+   "lon": -0.075
+  },
+  {
+   "lat": 5.925,
+   "lon": 0.175
+  }
+ ],
+ "nwp_models": [
+  "ecmwf_ifs025",
+  "gfs_global",
+  "icon_global",
+  "jma_gsm",
+  "meteofrance_arpege_world",
+  "gem_global",
+  "cma_grapes_global",
+  "bom_access_global"
+ ],
+ "nwp_retrieved_utc": {
+  "ecmwf_ifs025": "2026-12-18T04:49:58+00:00",
+  "gfs_global": "2026-12-18T04:50:18+00:00",
+  "icon_global": "2026-12-18T04:50:41+00:00",
+  "jma_gsm": "2026-12-18T04:50:53+00:00",
+  "meteofrance_arpege_world": "2026-12-18T04:51:14+00:00",
+  "gem_global": "2026-12-18T04:52:29+00:00",
+  "cma_grapes_global": "2026-12-18T04:52:36+00:00",
+  "bom_access_global": "2026-12-18T04:52:44+00:00"
+ },
+ "gauges": {
+  "65472099999": "Kotoka International",
+  "65473099999": "Tema"
+ },
+ "raw_sha256": {
+  "chirps_box_mean.csv": "b68eb0f6b73d7d718574573335c39a934831b19ed46ecb21a7a1d2037ef26faa",
+  "land_points.json": "9c160c541b3087af4e41cd685753d33ebf9c71fa00abfdf033dce9980ded684a",
+  "nwp_bom_access_global.json.gz": "427c3d27ac0b0e4e308d1b076e3f2dc351534da57a302b169cf6dccaed365483",
+  "nwp_cma_grapes_global.json.gz": "1b94aea1dfc377f07f7589690b44a29d8e43b27982e02f6898e6879ec8570ca4",
+  "nwp_ecmwf_ifs025.json.gz": "634d61c647e9707ee1c5382b90d7a209656bb3d4c043840b8cd3b7ca332dd72f",
+  "nwp_gem_global.json.gz": "954cfdfadda7bec99da4b3ead503c1125fb6942876e80d500d7ac4dc458fd373",
+  "nwp_gfs_global.json.gz": "90d27e3dcf20b3aac998634b87da7b0f0f102cd53befee36d4bd1684b5cc8665",
+  "nwp_icon_global.json.gz": "29c82bb5cd90f8ff1d85548b71b4b2e7a97ebf12fe758752d3d1973e599daf30",
+  "nwp_jma_gsm.json.gz": "e1437f61cc5ef72b1775454d0cbbd9f218b0c515563876b5131d06c5c5f21ca3",
+  "nwp_meteofrance_arpege_world.json.gz": "98782742e35f3952f7879aff53c78fa5cb692fe5793a66fbfeb286428fb1b246"
+ },
+ "missing_days": {
+  "ecmwf_ifs025_d1_mm": 33,
+  "ecmwf_ifs025_d1_risk": 33,
+  "ecmwf_ifs025_d2_mm": 34,
+  "ecmwf_ifs025_d2_risk": 34,
+  "gfs_global_d1_mm": 18,
+  "gfs_global_d1_risk": 18,
+  "gfs_global_d2_mm": 19,
+  "gfs_global_d2_risk": 19,
+  "icon_global_d1_mm": 18,
+  "icon_global_d1_risk": 18,
+  "icon_global_d2_mm": 19,
+  "icon_global_d2_risk": 19,
+  "meteofrance_arpege_world_d1_mm": 18,
+  "meteofrance_arpege_world_d1_risk": 18,
+  "meteofrance_arpege_world_d2_mm": 19,
+  "meteofrance_arpege_world_d2_risk": 19,
+  "gem_global_d1_mm": 18,
+  "gem_global_d1_risk": 18,
+  "gem_global_d2_mm": 19,
+  "gem_global_d2_risk": 19,
+  "cma_grapes_global_d1_mm": 18,
+  "cma_grapes_global_d1_risk": 18,
+  "cma_grapes_global_d2_mm": 19,
+  "cma_grapes_global_d2_risk": 19,
+  "bom_access_global_d1_mm": 18,
+  "bom_access_global_d1_risk": 18,
+  "bom_access_global_d2_mm": 19,
+  "bom_access_global_d2_risk": 19,
+  "gauge_65472099999_mm": 264,
+  "gauge_65473099999_mm": 295
+ }
+}
