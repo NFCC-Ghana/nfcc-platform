@@ -159,4 +159,14 @@ not analysed here.
 
 ## Deviations
 
-(none yet)
+Two clarifications, written with the analysis code and before any score
+was computed:
+
+1. **CHIRPS-failure scenarios (M1, SC14).** Only the persistence channel
+   is degraded. The NWP channels keep the observed CHIRPS terms (R3 and z)
+   in their risk conversion, so these scenarios understate the damage of a
+   real CHIRPS outage. The direction of the bias is optimistic for every
+   arm alike.
+2. **M1 start.** The outage starts at the first test decision, so the last
+   value P holds is the one issued for valid date 31 August, and its extra
+   age on the k-th test day is k days.
