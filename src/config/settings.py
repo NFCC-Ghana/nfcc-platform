@@ -215,6 +215,13 @@ class Settings:
     # evacuation message about old rain. 165 such alerts (19 Sep - 7 Dec
     # 2026) sat unreviewed in the queue before this existed.
     ALERT_REVIEW_TTL_HOURS: int = get_env_int("ALERT_REVIEW_TTL_HOURS", 24) or 24
+    # The person who reviews the queue. Without a nudge nobody looked, and
+    # 165 alerts expired unseen. Each new real alert (or one whose tier
+    # rises) is sent to this Telegram chat. Unset = no notification.
+    REVIEWER_TELEGRAM_CHAT_ID: Optional[str] = os.getenv("REVIEWER_TELEGRAM_CHAT_ID")
+    DASHBOARD_URL: str = os.getenv(
+        "DASHBOARD_URL", "https://nfcc-platform-5geznelcktztnpazqkagxe.streamlit.app"
+    )
 
     # Observability
     ENABLE_METRICS: bool = get_env_bool("ENABLE_METRICS", False)

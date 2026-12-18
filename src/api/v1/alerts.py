@@ -40,7 +40,7 @@ alert approval/cancellation/dismissal.
 
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Security
+from fastapi import APIRouter, BackgroundTasks, Depends, Security
 from pydantic import BaseModel
 
 from src.api.auth import approval_key_header, verify_api_key
@@ -93,8 +93,8 @@ class PendingAlertListResponse(BaseModel):
 
 
 @router.post("/assess", dependencies=[Depends(verify_api_key)])
-async def v1_assess(request: AssessRequest):
-    return await assess_district(request)
+async def v1_assess(request: AssessRequest, background_tasks: BackgroundTasks):
+    return await assess_district(request, background_tasks)
 
 
 @router.post("/exercise", dependencies=[Depends(verify_api_key)])
