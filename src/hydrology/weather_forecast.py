@@ -13,6 +13,45 @@ from src.exposure.districts import list_districts
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# Rain totals are the median of these eight global models' forecasts.
+# research/fusion_replay (CONFIRMATION_PLAN.md, results/confirm/) tested
+# this on 2025-2026 data it was never tuned on: the median beat CHIRPS
+# persistence in Accra, Kumasi and Tamale, and beat every single model's
+# MAE in each region (ICON and ARPEGE by margins within noise in some).
+# A model whose values are missing for a window is left out, never
+# counted as zero rain (BOM's feed is often all-null).
+RAIN_MODELS = (
+    "ecmwf_ifs025",
+    "gfs_global",
+    "icon_global",
+    "jma_gsm",
+    "meteofrance_arpege_world",
+    "gem_global",
+    "cma_grapes_global",
+    "bom_access_global",
+)
+MIN_MODELS_FOR_MEDIAN = 3
+
+
+def median_window_total(model_rain: Dict[str, List], hours_from: int, hours_to: int):
+    """Median over models of rain summed over hours [hours_from, hours_to).
+
+    Returns (median_mm, models_used); (None, 0) if fewer than
+    MIN_MODELS_FOR_MEDIAN models have a complete window.
+    """
+    totals = []
+    for series in model_rain.values():
+        window = series[hours_from:hours_to]
+        if len(window) == hours_to - hours_from and all(v is not None for v in window):
+            totals.append(sum(window))
+    if len(totals) < MIN_MODELS_FOR_MEDIAN:
+        return None, 0
+    totals.sort()
+    n = len(totals)
+    mid = totals[n // 2] if n % 2 else (totals[n // 2 - 1] + totals[n // 2]) / 2
+    return round(mid, 1), n
+
+
 # WMO weather interpretation codes (the standard Open-Meteo, and most
 # other real weather APIs, use) - https://open-meteo.com/en/docs lists
 # the full table. Kept as the complete WMO set rather than trimmed to
@@ -153,7 +192,9 @@ class WeatherForecastEngine:
 
             if response.status_code == 200:
                 data = response.json()
-                forecast = self._parse_open_meteo(data, hours, lat, lon)
+                forecast = self._parse_open_meteo(
+                    data, hours, lat, lon, model_rain=self._fetch_model_rain(lat, lon)
+                )
             else:
                 logger.warning(f"Open-Meteo API returned status {response.status_code}")
                 forecast = self._unavailable_forecast(lat, lon, hours)
@@ -172,21 +213,63 @@ class WeatherForecastEngine:
 
         return forecast
 
-    def _parse_open_meteo(self, data: Dict, hours: int, lat: float, lon: float) -> Dict:
-        """Parse Open-Meteo API response."""
+    def _fetch_model_rain(self, lat: float, lon: float) -> Dict[str, List]:
+        """Hourly rain from each of RAIN_MODELS; {} if the request fails."""
+        params = {
+            "latitude": lat,
+            "longitude": lon,
+            "hourly": "precipitation",
+            "forecast_hours": 72,
+            "timezone": "GMT",
+            "models": ",".join(RAIN_MODELS),
+        }
+        try:
+            response = requests.get(self.open_meteo_url, params=params, timeout=10)
+            if response.status_code != 200:
+                return {}
+            hourly = response.json().get("hourly", {})
+        except Exception as e:
+            logger.warning(f"Open-Meteo multi-model request failed: {e}")
+            return {}
+        return {
+            m: hourly[f"precipitation_{m}"]
+            for m in RAIN_MODELS
+            if isinstance(hourly.get(f"precipitation_{m}"), list)
+        }
+
+    def _parse_open_meteo(
+        self,
+        data: Dict,
+        hours: int,
+        lat: float,
+        lon: float,
+        model_rain: Optional[Dict[str, List]] = None,
+    ) -> Dict:
+        """Parse Open-Meteo API response.
+
+        Rain totals use the multi-model median when at least
+        MIN_MODELS_FOR_MEDIAN models have a complete next-24h window,
+        otherwise Open-Meteo's single best_match model.
+        """
         hourly = data.get("hourly", {})
         rain = [r or 0.0 for r in hourly.get("precipitation", [])]
         precip_probability = hourly.get("precipitation_probability", [])
 
         forecast = {}
+        use_median = bool(model_rain) and median_window_total(model_rain, 0, 24)[1] > 0
+
+        def total(start: int, end: int) -> float:
+            if use_median:
+                value, _ = median_window_total(model_rain, start, end)
+                if value is not None:
+                    return value
+            return round(sum(rain[start:end]), 1) if len(rain) >= end else 0.0
 
         # Sum rainfall for 24h, 48h, 72h
         for h in [24, 48, 72]:
-            if h <= hours and len(rain) >= h:
-                total_rain = sum(rain[:h])
-                forecast[f"{h}h"] = round(total_rain, 1)
-            else:
-                forecast[f"{h}h"] = 0.0
+            forecast[f"{h}h"] = total(0, h) if h <= hours else 0.0
+        forecast["rain_method"] = "multi-model median" if use_median else "best_match"
+        forecast["rain_models_used"] = median_window_total(model_rain, 0, 24)[1] if use_median else 1
 
         # Cumulative rainfall at each 6-hour mark within the next 24h - used
         # to build a real forecast-driven risk timeline (src/api/routes/
@@ -194,20 +277,14 @@ class WeatherForecastEngine:
         # from the current score with no actual forecast behind it.
         forecast["cumulative_6h"] = {}
         for h in [6, 12, 18, 24]:
-            forecast["cumulative_6h"][str(h)] = (
-                round(sum(rain[:h]), 1) if len(rain) >= h else 0.0
-            )
+            forecast["cumulative_6h"][str(h)] = total(0, h)
 
         # Daily breakdown
         forecast["daily"] = []
         for day in range(3):
-            if len(rain) >= (day + 1) * 24:
-                daily_rain = sum(rain[day * 24 : (day + 1) * 24])
-                forecast["daily"].append(
-                    {"day": day + 1, "rainfall_mm": round(daily_rain, 1)}
-                )
-            else:
-                forecast["daily"].append({"day": day + 1, "rainfall_mm": 0.0})
+            forecast["daily"].append(
+                {"day": day + 1, "rainfall_mm": total(day * 24, (day + 1) * 24)}
+            )
 
         # Real current conditions - the district is still worth showing
         # something useful for outside rainy season, when every other
@@ -276,6 +353,8 @@ class WeatherForecastEngine:
             "is_raining_now": None,
             "rain_probability_now_percent": None,
             "rain_probability_today_percent": None,
+            "rain_method": None,
+            "rain_models_used": 0,
             "source": "unavailable",
             "timestamp": datetime.now().isoformat(),
         }
