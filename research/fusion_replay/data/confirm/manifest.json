@@ -1,0 +1,222 @@
+{
+ "built_utc": "2026-12-18T05:16:26+00:00",
+ "regions": {
+  "accra": {
+   "file": "cases_accra.csv",
+   "sha256": "dd7a1b97002bb7e08591a640b331c188a9f81b1cd9fa85a3105287a8c01b5235",
+   "rows": 699,
+   "box": [
+    -0.7,
+    5.3,
+    0.3,
+    6.0
+   ],
+   "land_points": [
+    {
+     "lat": 5.425,
+     "lon": -0.575
+    },
+    {
+     "lat": 5.675,
+     "lon": -0.575
+    },
+    {
+     "lat": 5.675,
+     "lon": -0.325
+    },
+    {
+     "lat": 5.675,
+     "lon": -0.075
+    },
+    {
+     "lat": 5.925,
+     "lon": -0.575
+    },
+    {
+     "lat": 5.925,
+     "lon": -0.325
+    },
+    {
+     "lat": 5.925,
+     "lon": -0.075
+    },
+    {
+     "lat": 5.925,
+     "lon": 0.175
+    }
+   ],
+   "gauges": [
+    "65472099999",
+    "65473099999"
+   ],
+   "nwp_retrieved_utc": {
+    "ecmwf_ifs025": "2026-12-18T05:09:09+00:00",
+    "gfs_global": "2026-12-18T05:09:26+00:00",
+    "icon_global": "2026-12-18T05:09:43+00:00",
+    "jma_gsm": "2026-12-18T05:09:54+00:00",
+    "meteofrance_arpege_world": "2026-12-18T05:10:11+00:00",
+    "gem_global": "2026-12-18T05:11:08+00:00",
+    "cma_grapes_global": "2026-12-18T05:11:26+00:00",
+    "bom_access_global": "2026-12-18T05:11:38+00:00"
+   },
+   "missing_days": {
+    "persistence_lag2_risk": 1,
+    "icon_global_d1_mm": 4,
+    "icon_global_d1_risk": 4,
+    "meteofrance_arpege_world_d1_mm": 4,
+    "meteofrance_arpege_world_d1_risk": 4,
+    "cma_grapes_global_d1_mm": 74,
+    "cma_grapes_global_d1_risk": 74,
+    "bom_access_global_d1_mm": 513,
+    "bom_access_global_d1_risk": 513,
+    "gauge_65472099999_mm": 620,
+    "gauge_65473099999_mm": 637
+   }
+  },
+  "kumasi": {
+   "file": "cases_kumasi.csv",
+   "sha256": "f15896d5e42ed00631ee237c4533e53fadf01218024ccca7c37c3e812f9720ea",
+   "rows": 699,
+   "box": [
+    -1.87,
+    6.42,
+    -1.37,
+    6.92
+   ],
+   "land_points": [
+    {
+     "lat": 6.545,
+     "lon": -1.745
+    },
+    {
+     "lat": 6.545,
+     "lon": -1.495
+    },
+    {
+     "lat": 6.795,
+     "lon": -1.745
+    },
+    {
+     "lat": 6.795,
+     "lon": -1.495
+    }
+   ],
+   "gauges": [
+    "65442099999"
+   ],
+   "nwp_retrieved_utc": {
+    "ecmwf_ifs025": "2026-12-18T05:11:53+00:00",
+    "gfs_global": "2026-12-18T05:12:06+00:00",
+    "icon_global": "2026-12-18T05:12:21+00:00",
+    "jma_gsm": "2026-12-18T05:12:32+00:00",
+    "meteofrance_arpege_world": "2026-12-18T05:12:51+00:00",
+    "gem_global": "2026-12-18T05:13:32+00:00",
+    "cma_grapes_global": "2026-12-18T05:13:46+00:00",
+    "bom_access_global": "2026-12-18T05:13:56+00:00"
+   },
+   "missing_days": {
+    "persistence_lag2_risk": 1,
+    "icon_global_d1_mm": 4,
+    "icon_global_d1_risk": 4,
+    "meteofrance_arpege_world_d1_mm": 4,
+    "meteofrance_arpege_world_d1_risk": 4,
+    "cma_grapes_global_d1_mm": 74,
+    "cma_grapes_global_d1_risk": 74,
+    "bom_access_global_d1_mm": 513,
+    "bom_access_global_d1_risk": 513,
+    "gauge_65442099999_mm": 635
+   }
+  },
+  "tamale": {
+   "file": "cases_tamale.csv",
+   "sha256": "5d0f9933aa2e60856e3e9039afd5d9d407046eef0bc92185d6e77be7696ff500",
+   "rows": 699,
+   "box": [
+    -1.09,
+    9.15,
+    -0.59,
+    9.65
+   ],
+   "land_points": [
+    {
+     "lat": 9.275,
+     "lon": -0.965
+    },
+    {
+     "lat": 9.275,
+     "lon": -0.715
+    },
+    {
+     "lat": 9.525,
+     "lon": -0.965
+    },
+    {
+     "lat": 9.525,
+     "lon": -0.715
+    }
+   ],
+   "gauges": [
+    "65418099999"
+   ],
+   "nwp_retrieved_utc": {
+    "ecmwf_ifs025": "2026-12-18T05:14:11+00:00",
+    "gfs_global": "2026-12-18T05:14:23+00:00",
+    "icon_global": "2026-12-18T05:14:41+00:00",
+    "jma_gsm": "2026-12-18T05:14:50+00:00",
+    "meteofrance_arpege_world": "2026-12-18T05:15:06+00:00",
+    "gem_global": "2026-12-18T05:15:34+00:00",
+    "cma_grapes_global": "2026-12-18T05:15:47+00:00",
+    "bom_access_global": "2026-12-18T05:15:58+00:00"
+   },
+   "missing_days": {
+    "persistence_lag2_risk": 1,
+    "icon_global_d1_mm": 4,
+    "icon_global_d1_risk": 4,
+    "meteofrance_arpege_world_d1_mm": 4,
+    "meteofrance_arpege_world_d1_risk": 4,
+    "cma_grapes_global_d1_mm": 74,
+    "cma_grapes_global_d1_risk": 74,
+    "bom_access_global_d1_mm": 513,
+    "bom_access_global_d1_risk": 513,
+    "gauge_65418099999_mm": 641
+   }
+  }
+ },
+ "repository_commit": "acac534d5f839bbedd939d1954116782f473e109",
+ "raw_sha256": {
+  "chirps_accra.csv": "1f967f420bf92491017bee356384031568266de767be8fdb720404d5d756b5b1",
+  "chirps_kumasi.csv": "5b070893d94e1892c0fc6c07501b61426e5f1fcc1808b15812c65fb040689cc9",
+  "chirps_tamale.csv": "8793216f2845a16708daa1aa0badabefaca710de27e8a966b8ba64cb2a2604ca",
+  "gsod_65418099999_2025.csv": "f7d9d3cc5137b0ce56112cb33eafc6f9a912435ba42c3d2daa10e62d69d812ec",
+  "gsod_65442099999_2025.csv": "ae79458d47263fb628116c4b3802e32d5e6bbfa13570297fe8498150353ef03d",
+  "gsod_65472099999_2025.csv": "37abc8b5e87f2ff2ab680105248322f53c7ee93c218f18cfb764fe25e9d06e95",
+  "gsod_65473099999_2025.csv": "d62a433ae911a38ccb2ca476fbf6a5e5b6b3c26f0f18f3302146db6983c9237b",
+  "land_accra.json": "9c160c541b3087af4e41cd685753d33ebf9c71fa00abfdf033dce9980ded684a",
+  "land_kumasi.json": "3fd4edc8821df04e9f7ac7f52895e98c99d43b45c981468b1cdb48e3ec723624",
+  "land_tamale.json": "3954ff0f96b8bb042170c0b5e3e76cee082dd1c8d2a127f1fc985196034c6f62",
+  "nwp_accra_bom_access_global.json.gz": "ca669287c9075df39da29d790f964ad690f2ce9b23e2a0d23ff80bd018a530d7",
+  "nwp_accra_cma_grapes_global.json.gz": "b4df1fa6d6bf0502cacd7cab14ba52ed9a803baf3cc86057b95d25fa0ac1ae43",
+  "nwp_accra_ecmwf_ifs025.json.gz": "d26d279c117885f47dac2dc84d93095d09b36a4fcdc2830e3d4906a9ac2bc910",
+  "nwp_accra_gem_global.json.gz": "766d048b361abea9e94c37e18c19538718290b21e78a495f7f577cc9ae0b9a28",
+  "nwp_accra_gfs_global.json.gz": "86281bb9c87074bbd7f91fb8717ecb7608d6442ad6aab54b9d75c299fdacebd1",
+  "nwp_accra_icon_global.json.gz": "860a9446aa842fc42ffe76df2184b20a335f097b2612a025f4e82839a3104158",
+  "nwp_accra_jma_gsm.json.gz": "5886c1ecf59b73de65c215592d109ce8c597a8144ebd20bdee327ddd5d6a0b62",
+  "nwp_accra_meteofrance_arpege_world.json.gz": "710ab54cabbbe47e5fa61757b8dbd2b9c01301fb41e47bad3f2fc6b3410a5072",
+  "nwp_kumasi_bom_access_global.json.gz": "47a52a7b4f4aabb562fe3e16107765a152e7b71fcd1a1c1160ca1def6b8ac7f5",
+  "nwp_kumasi_cma_grapes_global.json.gz": "6b075ee3a15084f28312acb7b59968e76b14f5bf027a2208c395fcf3f388df3d",
+  "nwp_kumasi_ecmwf_ifs025.json.gz": "745769d0e8dd0d74ae3a24ed22a372b499f2c1f6a5de2aadd94623ec011685ab",
+  "nwp_kumasi_gem_global.json.gz": "d0166ee8c571788030067c823e3a7395bcc1d6fa8cdf63cff06b9c58f7baec10",
+  "nwp_kumasi_gfs_global.json.gz": "8833b925eddd7a53015a7fb3a9888bb67b06a77b7e763d2f52050a8233faeb35",
+  "nwp_kumasi_icon_global.json.gz": "2e1a0436161939368a1bef6155233d4386f925b5ec72a3aa7b05fbaa944f5729",
+  "nwp_kumasi_jma_gsm.json.gz": "f8cb85fe027202271b80bf3e4ff85022e581330dcc1ce700b830a37510e6df99",
+  "nwp_kumasi_meteofrance_arpege_world.json.gz": "853fe5ea00fb3cff4efff186eb0b8aeaf97eb4ac182176937808c591bf5c540f",
+  "nwp_tamale_bom_access_global.json.gz": "dd098450d4f92a27733a81ddf061d0fcd317cc9acce0dadb21ca7275fb737092",
+  "nwp_tamale_cma_grapes_global.json.gz": "b3e342e5b0739cd75de814516b9b6694d87779e4ea23f7c101e620b34e875823",
+  "nwp_tamale_ecmwf_ifs025.json.gz": "6748c6a12249ae25e5e5027b6f181b53dcd106258ea45963fb5e841db5062cc6",
+  "nwp_tamale_gem_global.json.gz": "7f87af78b234203f5c2fb180d21a989bcf22e290f2dedf3884f76b43d68f5748",
+  "nwp_tamale_gfs_global.json.gz": "960e95177dd3a1ff6ced057bde7ee51a5878e05e519c56ca5947bf184df36e45",
+  "nwp_tamale_icon_global.json.gz": "62586a72623ef60af72a82d65e100a82ed6698be56c480a2062bbd222a9cb1af",
+  "nwp_tamale_jma_gsm.json.gz": "ed99d37d819f754dbeb9d0d287b51b8f2e911c5e0271ac167d92959afbd5e553",
+  "nwp_tamale_meteofrance_arpege_world.json.gz": "88980a338c1b10c3bf22dd7250dc524b61e4af1fde95ad748c0d4b3010439648"
+ }
+}

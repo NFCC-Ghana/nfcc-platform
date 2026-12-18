@@ -69,3 +69,17 @@ DM_LAG_DAYS = 7
 REPLICATES = 200
 SEED = 20241218
 EPS = 1e-6
+
+# --- Confirmation study (2025-2026, CONFIRMATION_PLAN.md) -------------------
+# Data never used by the 2024 study. Kumasi and Tamale: 0.5 x 0.5 deg box
+# around the district centre in src/exposure/districts.py, each containing
+# its GMet synoptic gauge.
+CONFIRM_CHIRPS_START = "2024-12-01"
+CONFIRM_CHIRPS_END = "2026-12-01"  # exclusive; CHIRPS in Earth Engine ends 30 Nov 2026
+CONFIRM_FIRST_VALID = "2025-01-01"
+CONFIRM_LAST_VALID = "2026-11-30"
+CONFIRM_REGIONS = {
+    "accra": {"box": BOX, "gauges": ["65472099999", "65473099999"]},
+    "kumasi": {"box": (-1.87, 6.42, -1.37, 6.92), "gauges": ["65442099999"]},
+    "tamale": {"box": (-1.09, 9.15, -0.59, 9.65), "gauges": ["65418099999"]},
+}
