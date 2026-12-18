@@ -62,8 +62,10 @@ def test_forecast_risk_timeline_has_five_points(api_client):
         "src.models.forecast_timeline.weather_forecast.get_forecast_for_district",
         return_value=_REAL_SHAPED_FORECAST,
     ):
+        # 8 mm is the fixture's own 24 h forecast; a different (what-if)
+        # amount gets only "Now" - see forecast_timeline.py.
         resp = api_client.get(
-            "/v1/districts/Ho/forecast", params={"current_precipitation_mm": 20}
+            "/v1/districts/Ho/forecast", params={"current_precipitation_mm": 8}
         )
     data = resp.json()
     hours = [p["hour"] for p in data["risk_timeline"]]

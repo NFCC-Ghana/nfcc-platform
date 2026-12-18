@@ -86,3 +86,22 @@ def test_timeline_does_not_add_the_forecast_to_itself():
     }
     timeline = build_risk_timeline(8.0, forecast)
     assert timeline[0]["score"] == timeline[-1]["score"] == calculate_score(8.0)
+
+
+def test_timeline_now_matches_headline_score_with_drainage():
+    """'Now' used to skip the district drainage factor, so a 25 mm Accra
+    scenario showed 72 in the headline but 60 on the timeline."""
+    forecast = {"source": "open-meteo", "24h": 25.0, "cumulative_6h": {"6": 5.0, "12": 10.0, "18": 20.0, "24": 25.0}}
+    timeline = build_risk_timeline(25.0, forecast, district="Accra Central")
+    assert timeline[0]["score"] == calculate_score(25.0, district="Accra Central")
+    assert timeline[-1]["score"] == timeline[0]["score"]
+
+
+def test_scenario_rainfall_gets_no_projection_from_the_real_forecast():
+    """A what-if amount is not the forecast; projecting the dry real
+    forecast after it showed risk 'falling' from 72 to 0.6 in 6 hours."""
+    forecast = {"source": "open-meteo", "24h": 1.1, "cumulative_6h": {"6": 0.2, "12": 1.0, "18": 1.1, "24": 1.1}}
+    timeline = build_risk_timeline(25.0, forecast, district="Accra Central")
+    assert [p["hour"] for p in timeline] == ["Now"]
+    # the slider rounds to whole mm, so 1 mm still counts as the forecast
+    assert len(build_risk_timeline(1.0, forecast)) == 5

@@ -17,13 +17,19 @@ response, a passthrough dict for the Copilot tool) - the computation
 itself lives in exactly one place.
 """
 
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from src.alerts.formatter import calculate_score, get_risk_tier
 from src.hydrology.weather_forecast import weather_forecast
 
+# How far the assessed rainfall may sit from the forecast's own 24 h total
+# and still count as "the forecast" (the dashboard slider rounds to 1 mm).
+SCENARIO_TOLERANCE_MM = 0.5
 
-def build_risk_timeline(current_precipitation_mm: float, forecast: Dict) -> List[Dict]:
+
+def build_risk_timeline(
+    current_precipitation_mm: float, forecast: Dict, district: Optional[str] = None
+) -> List[Dict]:
     """'Now' (scored from current_precipitation_mm, the rainfall the caller
     is assessing) plus +6h/+12h/+18h/+24h points scored from the forecast's
     cumulative rainfall up to each hour, through calculate_score()/
@@ -35,7 +41,9 @@ def build_risk_timeline(current_precipitation_mm: float, forecast: Dict) -> List
     forecast. Each projected point is now the forecast's own accumulation,
     so with the forecast as input the +24h point equals 'Now'."""
     cumulative = forecast.get("cumulative_6h", {})
-    score_now = calculate_score(current_precipitation_mm)
+    # Same call as the headline score (POST /situation passes district),
+    # so 'Now' always equals it, drainage adjustment included.
+    score_now = calculate_score(current_precipitation_mm, district=district)
     timeline = [
         {"hour": "Now", "score": score_now, "risk_tier": get_risk_tier(score_now)}
     ]
@@ -43,9 +51,18 @@ def build_risk_timeline(current_precipitation_mm: float, forecast: Dict) -> List
         # No forecast: no projection. A flat line built from missing
         # values would look like a real "no change" forecast.
         return timeline
+    forecast_24h = forecast.get("24h", cumulative.get("24"))
+    if (
+        forecast_24h is not None
+        and abs(current_precipitation_mm - forecast_24h) > SCENARIO_TOLERANCE_MM
+    ):
+        # A what-if amount, not the forecast: the forecast says nothing
+        # about how that scenario evolves. Projecting it would show a
+        # 25 mm scenario "falling" to the dry real forecast within 6 h.
+        return timeline
     for h in (6, 12, 18, 24):
         future_precip = cumulative.get(str(h), 0.0)
-        future_score = calculate_score(future_precip)
+        future_score = calculate_score(future_precip, district=district)
         timeline.append(
             {
                 "hour": f"{h}h",
@@ -69,7 +86,9 @@ def get_forecast_and_timeline(district: str, current_precipitation_mm: float) ->
         "forecast_72h_mm": forecast.get("72h"),
         "cumulative_6h_mm": forecast.get("cumulative_6h", {}),
         "daily": forecast.get("daily", []),
-        "risk_timeline": build_risk_timeline(current_precipitation_mm, forecast),
+        "risk_timeline": build_risk_timeline(
+            current_precipitation_mm, forecast, district
+        ),
         "source": forecast.get("source", "unknown"),
         "generated_at": forecast.get("timestamp", ""),
     }

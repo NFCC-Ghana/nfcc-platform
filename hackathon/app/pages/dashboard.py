@@ -614,13 +614,36 @@ def render_header(state):
     st.divider()
 
 
+class _NoForecast(Exception):
+    """Raised inside the cached fetch so a failure is never cached."""
+
+
 @st.cache_data(ttl=900, show_spinner=False)
+def _cached_forecast_24h_mm(district: str) -> float:
+    # The forecast-only endpoint answers in under a second; /situation
+    # also runs the satellite and impact work and took ~48 s on a
+    # district's first call, past call_api's 30 s timeout.
+    result = call_api(
+        f"/v1/districts/{quote(district)}/forecast?current_precipitation_mm=0", "GET"
+    )
+    value = result.get("forecast_24h_mm") if isinstance(result, dict) else None
+    if value is None:
+        raise _NoForecast(district)
+    return float(value)
+
+
 def _live_forecast_24h_mm(district: str) -> Optional[float]:
     """Live next-24h forecast (Open-Meteo, via /situation) used as the
-    rainfall slider's starting value; None when the API can't give one."""
-    result = call_api("/situation", "POST", {"location": district, "precipitation": 0})
-    value = result.get("forecast_24h_mm") if isinstance(result, dict) else None
-    return float(value) if value is not None else None
+    rainfall slider's starting value; None when the API can't give one.
+
+    st.cache_data does not cache exceptions, so a slow cold start or
+    timeout is retried on the next rerun instead of the page saying
+    "forecast unavailable" for 15 minutes while the API is up.
+    """
+    try:
+        return _cached_forecast_24h_mm(district)
+    except _NoForecast:
+        return None
 
 
 def render_control_panel():
@@ -771,8 +794,9 @@ def render_executive_summary(state):
                     "subtitle": "hours",
                 },
                 {
-                    "label": "Evidence Coverage",
+                    "label": "Pathways Covered",
                     "value": f"{state.data_quality_score:.0f}%",
+                    "subtitle": "of those that apply here",
                     "emoji": "📊",
                     "color": "#9f7aea",
                 },
@@ -1080,8 +1104,9 @@ def render_evidence_panel(state):
                 "color": "#dd6b20" if state.confidence_degraded else "#38a169",
             },
             {
-                "label": "Evidence Coverage",
+                "label": "Pathways Covered",
                 "value": f"{state.data_quality_score:.0f}%",
+                "subtitle": "of those that apply here",
                 "emoji": "📊",
                 "color": "#4299e1",
             },
@@ -3077,18 +3102,18 @@ def render_alert_review_queue():
 
 
 def weather_forecast_24h(district: str) -> float:
-    """Real next-24h forecasted rainfall for a district, via the same
-    /situation call the rest of the dashboard already uses (its
-    forecast_24h_mm field, sourced from Open-Meteo) - reused here so the
+    """Real next-24h forecasted rainfall for a district (Open-Meteo, via
+    GET /v1/districts/{d}/forecast) - used here so the
     manual "check now" button assesses real current forecast conditions,
     the same way the scheduled script does, not the rainfall slider's
     manually-set test value."""
-    result = call_api(
-        "/situation",
-        "POST",
-        {"location": district, "precipitation": 0},
-    )
-    return result.get("forecast_24h_mm", 0.0)
+    value = _live_forecast_24h_mm(district)
+    if value is None:
+        # Never 0 mm: the kiosk would show LOW risk during an outage, and
+        # "check now" would assess dry weather. Both callers catch this
+        # (kiosk: last good reading or "connection lost"; check: skip).
+        raise RuntimeError(f"Live forecast unavailable for {district}")
+    return value
 
 
 # Scripted rainfall trajectory for demo mode - each stage is a real value
