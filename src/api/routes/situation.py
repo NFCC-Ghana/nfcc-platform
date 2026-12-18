@@ -348,7 +348,9 @@ async def _build_situation_response(body: SituationRequest) -> dict:
     # copy of the exact same logic.
     try:
         forecast = weather_forecast.get_forecast_for_district(body.location)
-        response["risk_timeline"] = build_risk_timeline(body.precipitation, forecast, district=body.location)
+        response["risk_timeline"] = build_risk_timeline(
+            body.precipitation, forecast, district=body.location
+        )
         response["forecast_24h_mm"] = forecast.get("24h")
         response["forecast_48h_mm"] = forecast.get("48h")
         response["forecast_72h_mm"] = forecast.get("72h")

@@ -22,7 +22,6 @@ from typing import Dict, List, Optional
 from src.alerts.formatter import calculate_score, get_risk_tier
 from src.hydrology.weather_forecast import weather_forecast
 
-
 # How far the assessed rainfall may sit from the forecast's own 24 h total
 # and still count as "the forecast" (the dashboard slider rounds to 1 mm).
 SCENARIO_TOLERANCE_MM = 0.5
@@ -87,7 +86,9 @@ def get_forecast_and_timeline(district: str, current_precipitation_mm: float) ->
         "forecast_72h_mm": forecast.get("72h"),
         "cumulative_6h_mm": forecast.get("cumulative_6h", {}),
         "daily": forecast.get("daily", []),
-        "risk_timeline": build_risk_timeline(current_precipitation_mm, forecast, district),
+        "risk_timeline": build_risk_timeline(
+            current_precipitation_mm, forecast, district
+        ),
         "source": forecast.get("source", "unknown"),
         "generated_at": forecast.get("timestamp", ""),
     }
