@@ -132,6 +132,23 @@ def test_v1_assess_score_override_bypasses_precipitation_curve(api_client):
     assert data["basis"] == "dam_river_pathway"
 
 
+def test_v1_assess_uses_district_drainage_like_the_dashboard(api_client):
+    """The queued alert must carry the score the operator saw. Accra
+    Central's drainage factor makes 25 mm a 72 CRITICAL on /situation;
+    /assess used to drop it and queue 60 HIGH."""
+    from src.alerts.formatter import calculate_score
+
+    resp = api_client.post(
+        "/v1/alerts/assess",
+        json={"location": "Accra Central", "precipitation": 25.0, "exercise": True},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["score"] == calculate_score(25.0, district="Accra Central")
+    assert data["score"] > calculate_score(25.0)
+    assert data["risk_tier"] == "CRITICAL"
+
+
 def test_v1_history_and_stats_schema(api_client):
     resp = api_client.get("/v1/alerts/history")
     assert resp.status_code == 200
