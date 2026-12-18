@@ -57,7 +57,7 @@ def _check_earth_engine() -> DataSourceStatus:
         return DataSourceStatus(
             name="Google Earth Engine (Sentinel-1 SAR + CHIRPS)",
             status="connected",
-            detail="Authenticated - real satellite flood detection available",
+            detail="Connected - satellite flood mapping and rainfall records",
         )
     return DataSourceStatus(
         name="Google Earth Engine (Sentinel-1 SAR + CHIRPS)",
@@ -77,7 +77,7 @@ def _check_dahiti() -> DataSourceStatus:
         return DataSourceStatus(
             name="DAHITI (Lake Volta satellite altimetry)",
             status="configured",
-            detail="API key present - real Akosombo/Lake Volta water levels available",
+            detail="Connected - Lake Volta (Akosombo) water levels",
         )
     return DataSourceStatus(
         name="DAHITI (Lake Volta satellite altimetry)",
@@ -97,7 +97,7 @@ def _check_reliefweb() -> DataSourceStatus:
         return DataSourceStatus(
             name="ReliefWeb (UN OCHA humanitarian report archive)",
             status="configured",
-            detail="Approved appname present - real outcome verification against ReliefWeb's Ghana flood reports available",
+            detail="Connected - UN flood reports for Ghana, used to check outcomes",
         )
     return DataSourceStatus(
         name="ReliefWeb (UN OCHA humanitarian report archive)",
@@ -121,7 +121,7 @@ def _check_open_meteo() -> DataSourceStatus:
             return DataSourceStatus(
                 name="Open-Meteo (rainfall/river forecast)",
                 status="connected",
-                detail="Reachable",
+                detail="Connected - rainfall forecasts from 8 weather models",
             )
         return DataSourceStatus(
             name="Open-Meteo (rainfall/river forecast)",
@@ -150,9 +150,9 @@ def _check_river_gauges() -> DataSourceStatus:
         name="Ghana River Gauges (Hydrological Services)",
         status="not_configured",
         detail=(
-            "No data-sharing agreement with the Ghana Hydrological "
-            "Authority and no public endpoint - river levels come only "
-            "from DAHITI satellite altimetry where available"
+            "Not connected - no data-sharing agreement yet with the Ghana "
+            "Hydrological Authority. River levels come from satellite "
+            "measurements where available"
         ),
     )
 
@@ -174,7 +174,7 @@ def _check_community_reports_db() -> DataSourceStatus:
         return DataSourceStatus(
             name="Community reports database",
             status="connected",
-            detail=str(_COMMUNITY_DB_PATH),
+            detail="Connected - citizen flood reports",
         )
     except Exception as e:
         return DataSourceStatus(

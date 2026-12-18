@@ -489,7 +489,7 @@ def render_population_visual(
             <div style="display: flex; align-items: center; gap: {THEME.SPACE_16}px;">
                 <span style="font-size: {THEME.FONT_4XL};">{emoji}</span>
                 <div style="flex: 1;">
-                    <div style="font-size: {THEME.FONT_SM}; color: {THEME.GRAY_500}; font-weight: 500;">Total Population</div>
+                    <div style="font-size: {THEME.FONT_SM}; color: {THEME.GRAY_500}; font-weight: 500;">People exposed to flooding</div>
                     <div style="font-size: {THEME.FONT_2XL}; font-weight: 700; color: {color};">{format_number(total)}</div>
                 </div>
             </div>
@@ -591,7 +591,11 @@ def render_evacuation_routes(routes: List[Dict[str, str]]) -> None:
 
 
 def render_affected_communities(
-    communities: List[str], max_display: int = 5, risk_color: str = None, risk_emoji: str = "📍"
+    communities: List[str],
+    max_display: int = 5,
+    risk_color: str = None,
+    risk_emoji: str = "📍",
+    status_label: str = "Affected",
 ) -> None:
     """Render complete affected communities list.
 
@@ -626,13 +630,13 @@ def render_affected_communities(
         ">
             <span style="font-size: {THEME.FONT_MD};">{emoji}</span>
             <span style="font-size: {THEME.FONT_MD}; font-weight: 600; color: {THEME.GRAY_900};">{safe_text(community)}</span>
-            <span style="font-size: {THEME.FONT_SM}; color: {THEME.GRAY_500}; margin-left: auto;">Affected</span>
+            <span style="font-size: {THEME.FONT_SM}; color: {THEME.GRAY_500}; margin-left: auto;">{safe_text(status_label)}</span>
         </div>
         """)
 
     if len(communities) > max_display:
         html_parts.append(
-            f'<div style="font-size: {THEME.FONT_SM}; color: {THEME.GRAY_400}; margin-top: {THEME.SPACE_4}px;">And {len(communities) - max_display} more communities affected...</div>'
+            f'<div style="font-size: {THEME.FONT_SM}; color: {THEME.GRAY_400}; margin-top: {THEME.SPACE_4}px;">And {len(communities) - max_display} more communities</div>'
         )
 
     st.markdown("".join(html_parts), unsafe_allow_html=True)
@@ -644,21 +648,21 @@ def render_evidence_confidence(evidence_items: List[Dict[str, Any]]) -> None:
     for item in evidence_items:
         name = item.get("name", "Unknown")
         score = clamp(item.get("score", 0))
-        stars = item.get("stars", "★★★☆☆")
+        reading = item.get("reading", "")
         confidence = clamp(item.get("confidence", 50))
-
-        if score >= 70:
-            color = THEME.SUCCESS
-        elif score >= 40:
-            color = THEME.WARNING
-        else:
-            color = THEME.DANGER
+        # Same scale as the risk tiers: strong flood evidence is red, not
+        # green (it used to be green above 70 and red below 40).
+        color = risk_color(score)
+        confidence_text = (
+            f"Source confidence: {confidence:.0f}%" if confidence > 0
+            else "Not used in the score here"
+        )
 
         html_parts.append(f"""
         <div style="margin-bottom: {THEME.SPACE_12}px;">
             <div style="display: flex; justify-content: space-between; align-items: center;">
                 <span style="font-weight: 600; font-size: {THEME.FONT_MD}; color: {THEME.GRAY_900};">{safe_text(name)}</span>
-                <span style="font-size: {THEME.FONT_MD}; color: #f59e0b;">{safe_text(stars)}</span>
+                <span style="font-size: {THEME.FONT_SM}; color: {THEME.GRAY_600};">{safe_text(reading)}</span>
             </div>
             <div style="display: flex; align-items: center; gap: {THEME.SPACE_12}px;">
                 <div style="flex: 1; width: 100%; background: {THEME.GRAY_100}; border-radius: {THEME.RADIUS_FULL}; height: 6px; overflow: hidden;">
@@ -669,7 +673,7 @@ def render_evidence_confidence(evidence_items: List[Dict[str, Any]]) -> None:
                 </span>
             </div>
             <div style="font-size: {THEME.FONT_XS}; color: {THEME.GRAY_400}; margin-top: {THEME.SPACE_2}px;">
-                Confidence: {confidence:.0f}%
+                {confidence_text}
             </div>
         </div>
         """)
@@ -726,8 +730,16 @@ def render_risk_timeline_visual(
         score = clamp(risk)
         color = risk_color(score)
         emoji = risk_emoji(score)
-        is_peak = score == max(clamp(r) for r in risks)
-        is_current = score == clamp(current_risk)
+        # Mark the first peak only, and only when it rises above now; mark
+        # "now" on the first row. A flat line used to get a star and a
+        # pointer on every row.
+        peak = max(clamp(r) for r in risks)
+        is_peak = (
+            peak > clamp(current_risk)
+            and score == peak
+            and hour == hours[[clamp(r) for r in risks].index(peak)]
+        )
+        is_current = hour == hours[0]
 
         # Build each timeline row using simple concatenation - NO NESTED F-STRINGS
         row = '<div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">'
@@ -767,9 +779,9 @@ def render_risk_timeline_visual(
         )
         row += f"{score:.0f}/100"
         if is_peak:
-            row += " ⭐"
+            row += " ▲ peak"
         if is_current:
-            row += " 👈"
+            row += " · now"
         row += "</span>"
 
         row += "</div></div></div>"

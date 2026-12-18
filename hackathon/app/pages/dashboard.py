@@ -40,13 +40,10 @@ from hackathon.app.modules.v4.visual_components import (
     render_metric_card,
     render_population_visual,
     render_quick_stats,
-    render_resource_status,
     render_risk_indicator,
     render_risk_timeline_visual,
-    render_shelter_status,
     render_status_indicator,
     render_visual_metric_card,
-    render_evacuation_routes,
 )
 from hackathon.app.modules.v4.state_fallback import get_fallback_data
 
@@ -579,16 +576,24 @@ def render_header(state):
             f"letter-spacing:0.5px;'>🕐 {datetime.now().strftime('%A, %d %B %Y &nbsp;&nbsp; %H:%M:%S UTC')}</p>",
             unsafe_allow_html=True,
         )
+        # Not "National Emergency Operations Center": no agency has adopted
+        # this yet, and a screen that names itself after NADMO's NEOC can be
+        # mistaken for an official warning service.
         st.markdown("""
         # 🌊 CivicFlood AI
-        ### National Emergency Operations Center
+        ### Flood risk decision support for Ghana
         """)
-        st.caption(f"🇬🇭 Ghana AI Innovation Challenge 2026 • v{state.api_version}")
+        st.caption(
+            "Pilot system - not an official warning. Alerts go out only after "
+            f"a person approves them. • v{state.api_version}"
+        )
 
     with col2:
-        st.markdown("🟢 **SYSTEM ACTIVE**")
-        st.caption(f"🕐 {datetime.now().strftime('%d %b %Y, %H:%M UTC')}")
-        st.caption(f"📊 {state.active_sources_count} evidence sources available")
+        if state.api_connected:
+            st.markdown("🟢 **Live data**")
+        else:
+            st.markdown("🔴 **Live data unavailable**")
+        st.caption(f"📊 {_sources_phrase(state.active_sources_count)}")
 
     with col3:
         # Previously always said "API Connected" regardless of
@@ -614,6 +619,22 @@ def render_header(state):
     st.divider()
 
 
+def _sources_phrase(count: int) -> str:
+    return f"{count} evidence source{'' if count == 1 else 's'} reporting"
+
+
+_QUIET_TIERS = ("LOW", "VERY_LOW")
+
+
+def _lead_time_display(tier: str, hours) -> tuple:
+    """(value, subtitle) for a Lead Time tile. At LOW there is no flood
+    to lead up to, and the 72 h figure was a fallback table entry, not a
+    forecast - so the tile says so instead of showing a number."""
+    if tier in _QUIET_TIERS or not hours:
+        return "—", "no flood expected"
+    return f"{hours}", "hours"
+
+
 class _NoForecast(Exception):
     """Raised inside the cached fetch so a failure is never cached."""
 
@@ -630,6 +651,11 @@ def _cached_forecast_24h_mm(district: str) -> float:
     if value is None:
         raise _NoForecast(district)
     return float(value)
+
+
+def _forecast_tile_value(district: str) -> str:
+    mm = _live_forecast_24h_mm(district)
+    return "N/A" if mm is None else f"{mm:.1f} mm"
 
 
 def _live_forecast_24h_mm(district: str) -> Optional[float]:
@@ -765,6 +791,9 @@ def render_executive_summary(state):
     st.caption("*What is happening right now?*")
 
     col1, col2 = st.columns([1.5, 1])
+    lead_value, lead_subtitle = _lead_time_display(
+        state.risk_category, state.lead_time_hours
+    )
 
     with col1:
         # Visual risk indicator
@@ -788,10 +817,10 @@ def render_executive_summary(state):
                 },
                 {
                     "label": "Lead Time",
-                    "value": f"{state.lead_time_hours}",
+                    "value": lead_value,
                     "emoji": "⏰",
                     "color": "#4299e1",
-                    "subtitle": "hours",
+                    "subtitle": lead_subtitle,
                 },
                 {
                     "label": "Pathways Covered",
@@ -801,7 +830,7 @@ def render_executive_summary(state):
                     "color": "#9f7aea",
                 },
                 {
-                    "label": "Active Sources",
+                    "label": "Sources Reporting",
                     "value": state.active_sources_count,
                     "emoji": "📡",
                     "color": "#ed8936",
@@ -839,15 +868,20 @@ def render_executive_summary(state):
                         "color": "#4299e1",
                         "subtitle": day_night_label,
                     },
+                    # Was "Chance of Rain Today: 98%" beside a 0.0 mm
+                    # forecast: the percentage is the single wettest hour
+                    # from one model, the millimetres are the median of
+                    # eight. Lead with the amount the risk score uses.
                     {
-                        "label": "Chance of Rain Today",
-                        "value": (
-                            f"{state.rain_probability_today_percent:.0f}%"
-                            if state.rain_probability_today_percent is not None
-                            else "N/A"
-                        ),
+                        "label": "Rain Forecast (24 h)",
+                        "value": _forecast_tile_value(state.district),
                         "emoji": "☔",
                         "color": "#3182ce",
+                        "subtitle": (
+                            f"wettest hour: {state.rain_probability_today_percent:.0f}% chance"
+                            if state.rain_probability_today_percent is not None
+                            else "median of 8 weather models"
+                        ),
                     },
                 ],
                 columns=3,
@@ -888,14 +922,15 @@ def render_executive_summary(state):
         )
 
         st.markdown(f"**Immediate Recommendation:** {recommendation}")
-        st.caption(f"Lead Time: {state.lead_time_hours} hours")
+        if lead_value != "—":
+            st.caption(f"Lead Time: {lead_value} hours")
 
     st.divider()
 
 
 def render_national_map(state):
     """QUESTION 2: Where is it happening? - MAP VISUAL"""
-    st.markdown("## 🗺️ National Flood Map")
+    st.markdown(f"## 🗺️ Flood Map - {getattr(state, 'district', '')}")
     st.caption("*Where is flooding occurring or expected?*")
 
     national = get_national_summary()
@@ -915,6 +950,7 @@ def render_national_map(state):
             self.verified_reports = 0
             self.district_count = TRACKED_DISTRICT_COUNT
             self.active_flood_zones = None
+            self.active_flood_zone_districts = []
 
     map_state = MapState()
     map_state.lat = getattr(state, "lat", 5.560)
@@ -945,6 +981,9 @@ def render_national_map(state):
             "district_count", TRACKED_DISTRICT_COUNT
         )
         map_state.active_flood_zones = national.get("active_flood_zones")
+        map_state.active_flood_zone_districts = national.get(
+            "active_flood_zone_districts", []
+        )
 
     # Render the actual map. render_situation_map() already renders its own
     # Districts Monitored / Active Flood Zones / Shelters Available /
@@ -968,159 +1007,87 @@ def render_evidence_panel(state):
     st.markdown("## 🔬 Evidence & Confidence")
     st.caption("*Why does the AI believe this is happening?*")
 
+    # Each row: how strongly this source points to flooding (bar, coloured
+    # on the same scale as the risk tiers), what it actually read, and how
+    # far the source itself can be trusted. The old star ratings were
+    # three stars even at 0 mm and 0 reports, so they said nothing.
+    has_river = state.river_level_m is not None
+    has_soil = bool(state.soil_moisture_available)
+    has_sat = state.satellite_source == "Sentinel-1 SAR"
+    reports = int(state.total_reports or 0)
+    verified = int(getattr(state, "verified_reports", 0) or 0)
+
     evidence_items = [
         {
-            "name": (
-                "Rainfall Intensity"
-                if state.forecast_source not in ("fallback", "unknown")
-                else "Rainfall Intensity (seasonal estimate)"
-            ),
+            "name": "Rainfall",
             "score": min(100, state.rainfall_mm * 1.2),
-            "stars": (
-                "★★★★★"
-                if state.rainfall_mm > 50
-                else "★★★★☆" if state.rainfall_mm > 30 else "★★★☆☆"
+            "reading": (
+                f"{state.rainfall_mm:.0f} mm in the next 24 h"
+                if state.forecast_source not in ("fallback", "unknown")
+                else f"{state.rainfall_mm:.0f} mm (seasonal estimate - forecast offline)"
             ),
             "confidence": state.evidence_rainfall_confidence,
         },
-        # river_level_m is None for 8 of the 9 tracked districts - real
-        # DAHITI satellite altimetry coverage exists only for Tamale (see
-        # src/hydrology/river_level_intelligence.py); it used to always be
-        # a number (np.random.seed(hash(gauge_id)) fabricated with zero
-        # real signal behind it) shown here as if genuine for every
-        # district. Labeled "(no real gauge nearby)" rather than removed,
-        # matching the same disclosure convention already used for
-        # an unavailable satellite reading below.
         {
-            "name": (
-                "River Levels"
-                if state.river_level_m is not None
-                else "River Levels (no real gauge nearby)"
+            # Real DAHITI altimetry exists only for Tamale's river today.
+            "name": "River level",
+            "score": min(100, (state.river_level_m / 3) * 100) if has_river else 0,
+            "reading": (
+                f"{state.river_level_m:.1f} m above typical low"
+                if has_river
+                else "No river gauge within reach of this district"
             ),
-            "score": (
-                min(100, (state.river_level_m / 3) * 100)
-                if state.river_level_m is not None
-                else 0
-            ),
-            "stars": (
-                "☆☆☆☆☆"
-                if state.river_level_m is None
-                else (
-                    "★★★★★"
-                    if state.river_level_m > 2.0
-                    else "★★★★☆" if state.river_level_m > 1.0 else "★★★☆☆"
-                )
-            ),
-            "confidence": (
-                state.evidence_river_confidence
-                if state.river_level_m is not None
-                else 0
-            ),
+            "confidence": state.evidence_river_confidence if has_river else 0,
         },
         {
-            "name": (
-                "Soil Saturation"
-                if state.soil_moisture_available
-                else "Soil Saturation (no real SMAP reading)"
+            "name": "Soil saturation",
+            "score": state.soil_saturation_percent if has_soil else 0,
+            "reading": (
+                f"{state.soil_saturation_percent:.0f}% saturated (NASA SMAP)"
+                if has_soil
+                else "No satellite soil reading"
             ),
-            "score": state.soil_saturation_percent if state.soil_moisture_available else 0,
-            "stars": (
-                "☆☆☆☆☆"
-                if not state.soil_moisture_available
-                else (
-                    "★★★★★"
-                    if state.soil_saturation_percent > 70
-                    else "★★★★☆" if state.soil_saturation_percent > 50 else "★★★☆☆"
-                )
-            ),
-            "confidence": (
-                state.evidence_soil_confidence if state.soil_moisture_available else 0
-            ),
+            "confidence": state.evidence_soil_confidence if has_soil else 0,
         },
         {
-            # Real Sentinel-1 SAR satellite flood detection (Google Earth
-            # Engine via src/hydrology/sentinel_processor.py) when
-            # reachable - this used to be a fabricated score with no
-            # satellite data behind it at all
-            # (75/40 purely from risk_score, which is itself derived from
-            # rainfall, not satellite imagery). Label discloses when it's
-            # unavailable rather than a real detection.
-            "name": (
-                "Satellite Detection"
-                if state.satellite_source == "Sentinel-1 SAR"
-                else "Satellite Detection (no real Sentinel-1 reading)"
-            ),
-            "score": (
-                min(100, state.satellite_flood_extent_km2 * 10)
-                if state.satellite_source == "Sentinel-1 SAR"
-                else 0
-            ),
-            "stars": (
-                "☆☆☆☆☆"
-                if state.satellite_source != "Sentinel-1 SAR"
-                else (
-                    "★★★★★"
+            "name": "Satellite flood mapping",
+            "score": min(100, state.satellite_flood_extent_km2 * 10) if has_sat else 0,
+            "reading": (
+                (
+                    f"Standing water detected: {state.satellite_flood_extent_km2:.1f} km²"
                     if state.satellite_water_detected
-                    and state.satellite_flood_extent_km2 > 5
-                    else "★★★★☆" if state.satellite_water_detected else "★★★☆☆"
+                    else "No standing water detected (Sentinel-1 radar)"
                 )
+                if has_sat
+                else "No recent Sentinel-1 image"
             ),
-            "confidence": (
-                state.evidence_satellite_confidence
-                if state.satellite_source == "Sentinel-1 SAR"
-                else 0
-            ),
+            "confidence": state.evidence_satellite_confidence if has_sat else 0,
         },
         {
-            "name": "Citizen Reports",
-            "score": min(100, state.total_reports * 10),
-            "stars": (
-                "★★★★★"
-                if state.total_reports > 5
-                else "★★★★☆" if state.total_reports > 2 else "★★★☆☆"
+            "name": "Citizen reports",
+            "score": min(100, reports * 10),
+            "reading": (
+                f"{reports} report{'' if reports == 1 else 's'} on record, "
+                f"{verified} verified"
+                if reports
+                else "No reports on record"
             ),
             "confidence": state.evidence_citizen_confidence,
         },
     ]
 
-    # Visual evidence rendering
     col1, col2 = st.columns(2)
-
     with col1:
         render_evidence_confidence(evidence_items[:3])
-
     with col2:
         render_evidence_confidence(evidence_items[3:])
-
-    st.markdown("---")
-
-    # Summary metrics with visual cards
-    render_quick_stats(
-        [
-            {
-                "label": "Overall Confidence",
-                "value": f"{state.risk_confidence * 100:.0f}%",
-                "emoji": "🎯",
-                "color": "#dd6b20" if state.confidence_degraded else "#38a169",
-            },
-            {
-                "label": "Pathways Covered",
-                "value": f"{state.data_quality_score:.0f}%",
-                "subtitle": "of those that apply here",
-                "emoji": "📊",
-                "color": "#4299e1",
-            },
-            {
-                "label": "Active Sources",
-                "value": state.active_sources_count,
-                "emoji": "📡",
-                "color": "#ed8936",
-            },
-        ],
-        columns=3,
+    # The confidence / pathways / sources tiles and the explanation
+    # sentence already sit in the Executive Summary; they were repeated
+    # here word for word.
+    st.caption(
+        "Bar: how strongly the source points to flooding. "
+        "Source confidence: how far that source can be trusted here."
     )
-    if state.confidence_explanation:
-        st.caption(f"💡 {state.confidence_explanation}")
 
     st.divider()
 
@@ -1187,7 +1154,49 @@ def render_impact_panel(state, district_data):
         # None, so this stays None here rather than silently becoming 0.
         river_level = getattr(state, "river_level_m", None)
 
-    # People - Visual population display
+    quiet = getattr(state, "risk_category", "LOW") in _QUIET_TIERS
+    if quiet:
+        # A row of 0s (people, schools, GH₵) read as missing data; and a
+        # non-zero "population at risk" beside a green LOW badge sent two
+        # opposite messages. At LOW the estimator's own advice is "normal
+        # activities", so say that plainly.
+        st.success(
+            "Risk is LOW: no flood impact is expected. Estimates of people, "
+            "buildings and cost appear here once risk reaches MODERATE."
+        )
+    else:
+        _render_impact_figures(
+            population_exposed, children_exposed, elderly_exposed,
+            households_affected, schools_exposed, hospitals_exposed,
+            markets_exposed, power_substations, residential_loss,
+            infrastructure_loss, agricultural_loss, total_loss,
+        )
+
+    _render_environment(state, soil_saturation, river_level)
+
+    affected = district_data.get("affected_communities", [])
+    if affected:
+        if quiet:
+            st.markdown("### 🏘️ Communities Monitored")
+            status_label = "Monitored"
+        else:
+            st.markdown("### 🏘️ Communities at Risk")
+            status_label = "At risk"
+        render_affected_communities(
+            affected[:5],
+            risk_color=getattr(state, "risk_color", None),
+            risk_emoji=getattr(state, "risk_emoji", "📍"),
+            status_label=status_label,
+        )
+
+    st.divider()
+
+
+def _render_impact_figures(
+    population_exposed, children_exposed, elderly_exposed, households_affected,
+    schools_exposed, hospitals_exposed, markets_exposed, power_substations,
+    residential_loss, infrastructure_loss, agricultural_loss, total_loss,
+):
     render_population_visual(
         total=population_exposed,
         children=children_exposed,
@@ -1195,7 +1204,6 @@ def render_impact_panel(state, district_data):
         households=households_affected,
     )
 
-    # Infrastructure - Visual metrics
     st.markdown("### 🏗️ Infrastructure")
     render_quick_stats(
         [
@@ -1235,7 +1243,9 @@ def render_impact_panel(state, district_data):
         agriculture=agricultural_loss,
     )
 
-    # Environment - Visual metrics
+
+
+def _render_environment(state, soil_saturation, river_level):
     st.markdown("### 🌍 Environment")
     col1, col2 = st.columns(2)
     with col1:
@@ -1252,124 +1262,56 @@ def render_impact_panel(state, district_data):
             ),
         )
     with col2:
-        render_visual_metric_card(
-            value=river_level if river_level is not None else 0,
-            label="River Level" if river_level is not None else "River Level (no real gauge nearby)",
-            emoji="🌊",
-            color="#4299e1",
-            max_value=3.0,
-            subtitle=(
-                f"{river_level:.1f}m above typical low"
-                if river_level is not None
-                else "No real gauge close enough to this district"
-            ),
-        )
-
-    # Affected communities - Visual list
-    affected = district_data.get("affected_communities", [])
-    if affected:
-        st.markdown("### 🏘️ Affected Communities")
-        render_affected_communities(
-            affected[:5],
-            risk_color=getattr(state, "risk_color", None),
-            risk_emoji=getattr(state, "risk_emoji", "📍"),
-        )
-
-    st.divider()
+        if river_level is None:
+            # A "0" here read as a real reading of an empty river.
+            st.caption("River level: no gauge or satellite reading for this district.")
+        else:
+            render_visual_metric_card(
+                value=river_level,
+                label="River Level",
+                emoji="🌊",
+                color="#4299e1",
+                max_value=3.0,
+                subtitle=f"{river_level:.1f}m above typical low",
+            )
 
 
 def render_operations_panel(state, district_data):
-    """QUESTION 5: What are we doing? - VISUAL VERSION"""
+    """QUESTION 5: What can responders use?
+
+    Shows only what is real. Rescue boats, ambulances, pumps, teams,
+    shelter occupancy and drive times used to be fixed placeholder numbers
+    ("5 ambulances - Deployed" on a dry day). A caption said so, but an
+    operations screen is read at a glance, and a made-up count can be
+    acted on. They come back when a real inventory is connected."""
     st.markdown("## 🚗 Operations")
-    st.caption("*What resources are deployed and available?*")
-    # This whole panel's honesty gap was already documented in code
-    # comments below (shelter/resource/drive-time fields) but never
-    # surfaced to anyone actually looking at the dashboard - a stakeholder
-    # had no way to tell "Rescue Boats: 3" apart from a real live count.
-    # Shelter and community NAMES are real (src/exposure/
-    # shelter_candidates.py, src/exposure/community_names.py); resource
-    # counts, shelter capacity/occupancy, and drive times are illustrative
-    # placeholders because no live inventory or routing system exists yet.
-    st.caption(
-        "ℹ️ Shelter and community names are real. Resource counts, "
-        "capacity/occupancy figures, and drive times below are "
-        "illustrative placeholders - no live inventory or routing system "
-        "exists yet."
+    st.caption("*What can responders use?*")
+
+    district = state.district
+    names = list(state.shelter_names or [])[:5]
+    if names:
+        st.markdown("**Candidate shelters**")
+        render_affected_communities(
+            names,
+            risk_color="#4299e1",
+            risk_emoji="🏫",
+            status_label="capacity not known",
+        )
+        st.caption(
+            f"Named public buildings in {district} from OpenStreetMap. NADMO "
+            "designates shelters during an emergency; none of these is "
+            "confirmed."
+        )
+    else:
+        st.caption(f"No candidate shelters on record for {district}.")
+
+    st.info(
+        "Not connected yet: shelter capacity, rescue resources (boats, "
+        "ambulances, pumps, teams) and evacuation routes. These need "
+        "NADMO's own inventory, so this panel shows none rather than "
+        "estimates."
     )
 
-    # No officially-designated shelter registry exists publicly for Ghana
-    # (NADMO designates schools/community buildings ad-hoc during an
-    # actual emergency, not from a fixed pre-registered list - confirmed
-    # via research). state.shelter_names (from /situation, real named
-    # public buildings queried from OpenStreetMap per district - see
-    # src/exposure/shelter_candidates.py) replaces the previous generic
-    # "{district} Senior High School" pattern, which was at least
-    # district-scoped but not a real place name. Capacity/status numbers
-    # remain illustrative either way - no real capacity data exists.
-    district = state.district
-    names = state.shelter_names or [
-        f"{district} Senior High School",
-        f"{district} Community Center",
-        f"{district} Trade Fair Centre",
-    ]
-    shelter_specs = [
-        {"status": "OPEN", "capacity": 1200, "available": 850},
-        {"status": "OPEN", "capacity": 500, "available": 320},
-        {"status": "PREPARING", "capacity": 2000, "available": 2000},
-    ]
-    shelters = [
-        {"name": names[i], **shelter_specs[i]} for i in range(min(3, len(names)))
-    ]
-    render_shelter_status(shelters)
-
-    # Resources - Visual status
-    st.markdown("### 📦 Resources")
-    resources = [
-        {
-            "name": "Rescue Boats",
-            "value": getattr(state, "rescue_boats", 3),
-            "emoji": "🚤",
-            "status": "Ready",
-        },
-        {
-            "name": "Ambulances",
-            "value": getattr(state, "ambulances", 5),
-            "emoji": "🚑",
-            "status": "Deployed",
-        },
-        {
-            "name": "Pumps",
-            "value": getattr(state, "pumps", 10),
-            "emoji": "💧",
-            "status": "Available",
-        },
-        {
-            "name": "Rescue Teams",
-            "value": getattr(state, "rescue_teams", 4),
-            "emoji": "👥",
-            "status": "Active",
-        },
-    ]
-    render_resource_status(resources)
-
-    # Evacuation Routes - Visual display using component. Origins are the
-    # district's real affected communities (district_data, already used
-    # correctly for the Affected Communities card); destinations are the
-    # shelters above. No real routing engine or travel-time data exists
-    # anywhere in the codebase, so drive times stay as illustrative
-    # round-number estimates - previously this whole block was hardcoded
-    # to fixed Accra community/shelter names regardless of which district
-    # was selected.
-    communities = district_data.get("affected_communities", [state.district])
-    shelter_names = [s["name"] for s in shelters]
-    drive_times = ["15 min", "20 min", "25 min"]
-    routes = [
-        {"from": communities[i], "to": shelter_names[i], "time": drive_times[i]}
-        for i in range(min(3, len(communities), len(shelter_names)))
-    ]
-    render_evacuation_routes(routes)
-
-    st.divider()
     st.divider()
 
 
@@ -1485,6 +1427,13 @@ def render_ai_decision_center(state):
 
     with col2:
         st.markdown("**Expected Impact**")
+        if tier in _QUIET_TIERS:
+            # The backend still prices routine monitoring of every
+            # district (GH₵ 5.0K "Monitor 9 districts"), which read as a
+            # cost of this situation. Nothing is expected at LOW.
+            st.caption("None expected at LOW risk.")
+            st.divider()
+            return
         impact = card["expected_impact"]
         population = impact.get("population_exposed") or 0
         cost = impact.get("estimated_cost_ghs") or 0
@@ -1494,9 +1443,7 @@ def render_ai_decision_center(state):
         # rather than a specific population count, matching this app's
         # tier semantics elsewhere (src/exposure/impact_estimator.py's
         # own LOW/VERY_LOW "MONITOR CONDITIONS"/"NORMAL ACTIVITIES").
-        if tier in ("LOW", "VERY_LOW"):
-            detail = f"Monitor {TRACKED_DISTRICT_COUNT} districts"
-        elif tier == "MODERATE":
+        if tier == "MODERATE":
             detail = f"Alert {population:,} people"
         else:
             detail = f"Protect {population:,} people"
@@ -1509,7 +1456,7 @@ def render_ai_decision_center(state):
         )
 
         lead_time_hours = card.get("time_window_hours")
-        if tier in ("LOW", "VERY_LOW") or not lead_time_hours:
+        if not lead_time_hours:
             time_window = "Ongoing"
         elif lead_time_hours <= 1:
             time_window = "Immediately"
@@ -1562,18 +1509,22 @@ def render_risk_timeline(state):
     peak_risk = max(risks)
     peak_hour = hours[risks.index(peak_risk)]
 
+    # st.metric draws a green up-arrow for any delta string, so "Stable"
+    # used to appear as a rise. Only pass a delta when there is one, and
+    # colour a rise in risk red (delta_color="inverse").
+    rising = peak_risk > current_risk
     col1, col2, col3 = st.columns(3)
     with col1:
-        delta = (
-            f"+{peak_risk - current_risk:.0f}" if peak_risk > current_risk else "Stable"
+        st.metric(
+            "Peak Risk",
+            f"{peak_risk:.0f}/100",
+            delta=f"+{peak_risk - current_risk:.0f}" if rising else None,
+            delta_color="inverse",
         )
-        st.metric("Peak Risk", f"{peak_risk:.0f}/100", delta=delta)
     with col2:
-        st.metric("Peak Time", peak_hour)
+        st.metric("Peak Time", peak_hour if rising else "Now")
     with col3:
-        trend = "Increasing" if peak_risk > current_risk else "Stable"
-        trend_delta = "↗️" if peak_risk > current_risk else "→"
-        st.metric("Trend", trend, delta=trend_delta)
+        st.metric("Trend", "Rising" if rising else "Steady")
 
     st.divider()
 
@@ -1616,7 +1567,8 @@ def render_risk_history_chart(state):
             x=timestamps,
             y=scores,
             mode="lines+markers",
-            line=dict(color="#0f3460", width=3),
+            # Was #0f3460 (dark navy), close to invisible on the dark theme.
+            line=dict(color="#6cb6ff", width=2),
             name="Risk score",
         )
     )
@@ -1900,10 +1852,10 @@ def render_situation(
         render_ai_copilot(state)
 
     st.divider()
-    st.caption("🌊 CivicFlood AI • Decision Intelligence for National Flood Response")
-    st.caption("NFCC Platform • Ghana AI Innovation Challenge 2026")
-    st.caption(f"📊 {state.active_sources_count} evidence sources available")
-    st.caption(f"🔄 Last updated: {state.timestamp[:19]}")
+    st.caption(
+        f"🌊 CivicFlood AI • NFCC Platform • {_sources_phrase(state.active_sources_count)} "
+        f"• updated {state.timestamp[:16].replace('T', ' ')} UTC"
+    )
 
 
 def render_broadcast_view(district: str, rainfall_mm: float, stage_label: str) -> str:
@@ -1946,29 +1898,29 @@ def render_broadcast_view(district: str, rainfall_mm: float, stage_label: str) -
         unsafe_allow_html=True,
     )
 
-    # Real sky condition (src/hydrology/weather_forecast.py, via
-    # /situation) as a large, symbol-first banner - deliberately
-    # separate from the risk-level block below it. A giant sun/cloud/
-    # rain icon reads instantly to someone who can't read the English
-    # text next to it, the same way a real TV weather broadcast or
-    # airport board leads with an icon, not a sentence. This is "what
-    # the sky actually looks like right now" - the risk block below is
-    # "what that means for you", a deliberately separate second signal
-    # rather than one collapsed number.
-    if state.temperature_c is not None:
-        st.markdown(
-            f"<div style='background:#1f2937;color:#fff;padding:20px 24px;"
-            f"border-radius:16px;text-align:center;margin-bottom:12px;"
-            f"display:flex;align-items:center;justify-content:center;gap:24px;'>"
-            f"<span style='font-size:64px;line-height:1;'>{state.weather_icon}</span>"
-            f"<div style='text-align:left;'>"
-            f"<div style='font-size:36px;font-weight:800;line-height:1.1;'>"
-            f"{state.temperature_c:.0f}°C / {state.temperature_f:.0f}°F</div>"
-            f"<div style='font-size:18px;color:#d1d5db;'>{state.weather_description}</div>"
-            f"</div>"
-            f"</div>",
-            unsafe_allow_html=True,
-        )
+    # The demo's rainfall is a scenario, so the banner shows that
+    # scenario. It used to show today's real sky ("Clear sky, 31°C")
+    # above an EXTREME flood screen. Real weather stays as a small note.
+    rain_icon = "🌧️" if rainfall_mm >= 10 else ("🌦️" if rainfall_mm > 0 else "☀️")
+    real_weather = (
+        f"Actual weather now: {state.weather_description}, {state.temperature_c:.0f}°C"
+        if state.temperature_c is not None
+        else ""
+    )
+    st.markdown(
+        f"<div style='background:#1f2937;color:#fff;padding:20px 24px;"
+        f"border-radius:16px;text-align:center;margin-bottom:12px;"
+        f"display:flex;align-items:center;justify-content:center;gap:24px;'>"
+        f"<span style='font-size:64px;line-height:1;'>{rain_icon}</span>"
+        f"<div style='text-align:left;'>"
+        f"<div style='font-size:36px;font-weight:800;line-height:1.1;'>"
+        f"{rainfall_mm:.0f} mm of rain in 24 h</div>"
+        f"<div style='font-size:18px;color:#d1d5db;'>Simulated scenario. "
+        f"{real_weather}</div>"
+        f"</div>"
+        f"</div>",
+        unsafe_allow_html=True,
+    )
 
     st.markdown(
         f"<div style='background:{style['color']};color:#fff;"
@@ -1983,17 +1935,20 @@ def render_broadcast_view(district: str, rainfall_mm: float, stage_label: str) -
         unsafe_allow_html=True,
     )
 
+    quiet = state.risk_category in _QUIET_TIERS
+    lead_value, _ = _lead_time_display(state.risk_category, state.lead_time_hours)
     render_quick_stats(
         [
             {
                 "label": "Population at Risk",
-                "value": state.population_exposed,
+                "value": "—" if quiet else state.population_exposed,
                 "emoji": "👥",
                 "color": style["color"],
+                "subtitle": "none at LOW risk" if quiet else "",
             },
             {
                 "label": "Lead Time",
-                "value": f"{state.lead_time_hours}h",
+                "value": lead_value if lead_value == "—" else f"{lead_value}h",
                 "emoji": "⏰",
                 "color": style["color"],
             },
@@ -2647,6 +2602,38 @@ _BASIS_LABELS = {
 _REVIEW_OUTCOME_KEY = "_review_last_outcome"
 
 
+RETRACT_WINDOW_HOURS = 72
+
+
+def split_by_retract_window(alerts, now=None, hours=RETRACT_WINDOW_HOURS):
+    """(recent, older) sent alerts by reviewed_at. Timestamps without a
+    zone are the API's UTC; unparseable ones count as older, so nothing
+    of unknown age can be retracted."""
+    from datetime import timedelta, timezone
+
+    now = now or datetime.now(timezone.utc)
+    recent, older = [], []
+    for alert in alerts or []:
+        try:
+            ts = datetime.fromisoformat(str(alert.get("reviewed_at")))
+            if ts.tzinfo is None:
+                ts = ts.replace(tzinfo=timezone.utc)
+            fresh = now - ts <= timedelta(hours=hours)
+        except (TypeError, ValueError):
+            fresh = False
+        (recent if fresh else older).append(alert)
+    return recent, older
+
+
+def summarise_outcomes(predictions) -> dict:
+    checked = [p for p in predictions or [] if p.get("outcome")]
+    return {
+        "checked": len(checked),
+        "confirmed": sum(1 for p in checked if p["outcome"] == "flood_confirmed"),
+        "pending": sum(1 for p in predictions or [] if not p.get("outcome")),
+    }
+
+
 def _remember_review_outcome(action: str, alert_id: int, result: dict) -> None:
     """Keep an approve/dismiss/retract result across the st.rerun() that
     follows every review button. Those buttons used to discard the API
@@ -2827,7 +2814,7 @@ def render_alert_review_queue():
             with st.container(border=True):
                 if is_exercise:
                     st.warning(
-                        "🎓 **EXERCISE — THIS IS A DRILL.** Approving this "
+                        "**EXERCISE — THIS IS A DRILL.** Approving this "
                         "cannot send a real message to anyone.",
                         icon="🎓",
                     )
@@ -2919,13 +2906,30 @@ def render_alert_review_queue():
     # fast, clear correction path. A sent alert is never truly final here.
     st.divider()
     st.markdown("### 📤 Recently Sent (can be retracted)")
+    st.caption(
+        f"Alerts sent in the last {RETRACT_WINDOW_HOURS} hours. A retraction "
+        "goes to the same people as the alert."
+    )
     sent = call_api("/v1/alerts/pending?status=approved", "GET")
-    sent_alerts = sent.get("alerts", [])[:10]
+    recent_sent, older_sent = split_by_retract_window(sent.get("alerts", []))
 
-    if not sent_alerts:
-        st.caption("No sent alerts to retract.")
+    if older_sent:
+        # Retracting a months-old alert would send subscribers a
+        # cancellation for something they have long forgotten - and the
+        # list held September test records, one marked as a real alert.
+        with st.expander(f"Older sent alerts ({len(older_sent)}) - too old to retract"):
+            for alert in older_sent[:20]:
+                drill = " (exercise)" if alert.get("cap_status") == "Exercise" else ""
+                st.caption(
+                    f"{alert['location']} - {alert['risk_tier']}{drill} - sent "
+                    f"{(alert.get('reviewed_at') or '')[:16]} by "
+                    f"{alert.get('reviewed_by') or 'unknown'}"
+                )
+
+    if not recent_sent:
+        st.caption("No alerts sent recently.")
     else:
-        for alert in sent_alerts:
+        for alert in recent_sent[:10]:
             style = get_risk_tier_style(tier=alert["risk_tier"])
             with st.container(border=True):
                 c1, c2 = st.columns([3, 1])
@@ -2983,24 +2987,37 @@ def render_alert_review_queue():
     # client-side rather than adding new backend query logic for one
     # dashboard panel.
     st.divider()
-    st.markdown("### 🔁 Recent Verified Outcomes")
+    st.markdown("### 🔁 Verified Outcomes")
     st.caption(
-        "What actually happened, for past predictions - checked daily "
-        "against real news/citizen-report/satellite sources, not "
-        "self-reported by this platform."
+        "What actually happened after each prediction, checked daily against "
+        "news reports, verified citizen reports and satellite images - not "
+        "reported by this platform itself."
     )
-    recent_predictions = call_api("/v1/predictions?limit=25", "GET")
+    # Used to read only the newest 25 predictions; those are always too
+    # recent to have been checked, so it said "no verified outcome yet"
+    # while 464 had been checked.
+    recent_predictions = call_api("/v1/predictions?limit=500", "GET")
     if "error" in recent_predictions:
         st.caption(f"Could not reach the prediction ledger: {recent_predictions['error']}")
     else:
+        all_predictions = recent_predictions.get("predictions", [])
+        counts = summarise_outcomes(all_predictions)
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Checked", counts["checked"])
+        c2.metric("Flood confirmed", counts["confirmed"])
+        c3.metric("Waiting to be checked", counts["pending"])
+        st.caption(
+            f"Of the last {len(all_predictions)} predictions. A prediction is "
+            "checked once it is a few days old."
+        )
         verified = [
-            p for p in recent_predictions.get("predictions", []) if p.get("outcome")
+            p for p in all_predictions
+            if p.get("outcome") and p["outcome"] != "no_evidence_found"
         ]
         if not verified:
             st.caption(
-                "No predictions have a verified outcome yet - "
-                "scripts/verify_predictions.py runs daily and needs a "
-                "prediction to be a few days old before checking it."
+                "No confirmed floods among them: the checks found no "
+                "evidence of flooding for any of these predictions."
             )
         else:
             for pred in verified[:10]:
@@ -3022,10 +3039,8 @@ def render_alert_review_queue():
     # ever reached the dashboard, via /situation's total_reports.
     st.markdown("### 📷 Community Reports")
     st.caption(
-        "Real citizen flood reports submitted via Telegram/WhatsApp. "
-        "Validating one matters beyond a badge - only validated reports "
-        "count toward this platform's automated outcome-verification "
-        "dataset (src/verification/outcome_verifier.py)."
+        "Flood reports sent by citizens through Telegram or WhatsApp. "
+        "Only reports you validate count when outcomes are checked."
     )
     with st.expander("View community reports", expanded=False):
         col1, col2 = st.columns(2)
@@ -3174,7 +3189,18 @@ def main():
         """Clears the exercise-alert stitching state (see
         render_broadcast_view) alongside demo_stage_idx, so a fresh demo
         run or a switch to Review Queue mode never resumes showing a
-        decision prompt left over from a previous run."""
+        decision prompt left over from a previous run.
+
+        A drill the presenter never answered is dismissed too: each demo
+        run used to leave one in the shared review queue, where they piled
+        up beside real assessments until the 24 h expiry."""
+        pending = st.session_state.get("demo_pending_alert")
+        if isinstance(pending, dict) and pending.get("id") is not None:
+            call_api(
+                f"/v1/alerts/pending/{pending['id']}/dismiss",
+                "POST",
+                {"reviewed_by": "stakeholder-demo (left unanswered)"},
+            )
         for key in ("demo_pending_alert", "demo_alert_assessed_for_stage", "demo_last_outcome"):
             st.session_state.pop(key, None)
 

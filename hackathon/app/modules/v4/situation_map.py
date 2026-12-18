@@ -14,7 +14,6 @@ from hackathon.app.modules.v4.state import TRACKED_DISTRICT_COUNT
 def render_situation_map(state):
     """Render the complete interactive situation map."""
 
-    st.markdown("## 🗺️ National Flood Situation Map")
     st.caption(
         "Real community and shelter names for the selected district, at "
         "approximate positions (no per-community geocoding or risk data "
@@ -22,22 +21,20 @@ def render_situation_map(state):
     )
 
     # Color legend
-    col1, col2, col3, col4, col5 = st.columns(5)
-    with col1:
-        st.markdown("🔴 **EXTREME**")
-        st.caption("Immediate evacuation")
-    with col2:
-        st.markdown("🟠 **HIGH**")
-        st.caption("Prepare to evacuate")
-    with col3:
-        st.markdown("🟡 **MODERATE**")
-        st.caption("Monitor conditions")
-    with col4:
-        st.markdown("🟢 **LOW**")
-        st.caption("Normal monitoring")
-    with col5:
-        st.markdown("🏛️ **Shelter**")
-        st.caption("Safe location")
+    # All five tiers (CRITICAL was missing). "Shelter" said "Safe
+    # location"; these are candidate buildings, not confirmed shelters.
+    legend = st.columns(6)
+    for col, (mark, label, note) in zip(legend, (
+        ("🔴", "EXTREME", "Evacuate"),
+        ("🔴", "CRITICAL", "Prepare to evacuate"),
+        ("🟠", "HIGH", "Get ready"),
+        ("🟡", "MODERATE", "Monitor"),
+        ("🟢", "LOW", "Normal"),
+        ("🏛️", "Shelter", "Candidate building"),
+    )):
+        with col:
+            st.markdown(f"{mark} **{label}**")
+            st.caption(note)
 
     risk_colors = {
         "EXTREME": "#ff0000",
@@ -138,10 +135,18 @@ def render_situation_map(state):
         # Zones" shows a dash when /national/summary failed rather than a
         # placeholder 3, and the shelter card counts the district's real
         # named shelters instead of a fixed, sourceless "3 available".
+        # This count is national (rivers above flood level anywhere), not
+        # the district on the map, so the label says so and names them.
         active_zones = getattr(state, "active_flood_zones", None)
+        zone_names = getattr(state, "active_flood_zone_districts", None) or []
         with col2:
             st.metric(
-                "Active Flood Zones", "—" if active_zones is None else active_zones
+                "Rivers in Flood (national)",
+                "—" if active_zones is None else active_zones,
+                help=(
+                    "River discharge above flood level (Open-Meteo Flood API)"
+                    + (f": {', '.join(zone_names)}" if zone_names else "")
+                ),
             )
         with col3:
             st.metric(
@@ -152,6 +157,8 @@ def render_situation_map(state):
         with col4:
             st.metric("Verified Reports", getattr(state, "verified_reports", 0))
 
+        if zone_names:
+            st.caption(f"Rivers in flood now: {', '.join(zone_names)}.")
         st.caption("🗺️ Click a marker for its name and district risk tier")
 
     except Exception as e:

@@ -252,7 +252,10 @@ async def assess_district(request: AssessRequest, background_tasks: BackgroundTa
     score = (
         request.score_override
         if request.score_override is not None
-        else calculate_score(request.precipitation)
+        # district= applies the same urban-drainage factor /situation and
+        # the dashboard use, so the queued alert carries the score and
+        # tier the operator saw (Accra at 25 mm: 72 CRITICAL, not 60 HIGH).
+        else calculate_score(request.precipitation, district=request.location)
     )
     risk_tier = get_risk_tier(score)
 
