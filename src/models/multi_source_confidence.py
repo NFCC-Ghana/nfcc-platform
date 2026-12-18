@@ -488,15 +488,20 @@ def combine_pathways(pathways: List[Pathway]) -> OverallFusionResult:
             f"leaving only {', '.join(present_labels)} assessed."
         )
     else:
+        one = len(present_labels) == 1
         agree_word = (
-            "agree"
+            ("agrees" if one else "agree")
             if agreement_factor >= 75
-            else ("broadly agree" if agreement_factor >= 45 else "disagree internally")
+            else (
+                ("broadly agrees" if one else "broadly agree")
+                if agreement_factor >= 45
+                else ("disagrees internally" if one else "disagree internally")
+            )
         )
         confidence_explanation = (
-            f"Confidence is {round(confidence)}% because "
-            f"{', '.join(present_labels)} {agree_word} within "
-            f"{'each pathway' if len(present_labels) > 1 else 'itself'}"
+            f"Confidence is {round(confidence)}% because the "
+            f"{', '.join(present_labels)} evidence {agree_word} within "
+            f"{'each pathway' if not one else 'itself'}"
             + (f" ({', '.join(missing_labels)} unavailable)" if missing_labels else "")
             + "."
         )

@@ -105,10 +105,17 @@ async def test_get_district_evidence_rejects_untracked_district():
 
 @pytest.mark.asyncio
 async def test_get_district_forecast_includes_six_hour_point(live_forecast):
-    result = await tools.get_district_forecast("Kumasi", current_precipitation_mm=20)
+    # the fixture's 24 h forecast is 12 mm, so 12 mm is "the forecast"
+    result = await tools.get_district_forecast("Kumasi", current_precipitation_mm=12)
     hours = [p["hour"] for p in result["risk_timeline"]]
     assert "6h" in hours
     assert "Now" in hours
+
+
+@pytest.mark.asyncio
+async def test_what_if_rainfall_is_not_projected_from_the_forecast(live_forecast):
+    result = await tools.get_district_forecast("Kumasi", current_precipitation_mm=20)
+    assert [p["hour"] for p in result["risk_timeline"]] == ["Now"]
 
 
 @pytest.mark.asyncio
