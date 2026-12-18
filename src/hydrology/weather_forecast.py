@@ -269,7 +269,9 @@ class WeatherForecastEngine:
         for h in [24, 48, 72]:
             forecast[f"{h}h"] = total(0, h) if h <= hours else 0.0
         forecast["rain_method"] = "multi-model median" if use_median else "best_match"
-        forecast["rain_models_used"] = median_window_total(model_rain, 0, 24)[1] if use_median else 1
+        forecast["rain_models_used"] = (
+            median_window_total(model_rain, 0, 24)[1] if use_median else 1
+        )
 
         # Cumulative rainfall at each 6-hour mark within the next 24h - used
         # to build a real forecast-driven risk timeline (src/api/routes/
