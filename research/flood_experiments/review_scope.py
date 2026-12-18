@@ -47,12 +47,12 @@ AREAS = [
       "hackathon/datasets/*", "hackathon/docs/*"]),
     ("Scheduled jobs and operator scripts", "line", "23, 24, 27",
      ["scripts/*", "scripts/manual/*"]),
-    ("Research framework", "line", "25, 27", ["research/flood_experiments/*.py"]),
+    ("Research framework", "line", "25, 27", ["research/flood_experiments/*.py", "research/fusion_replay/*.py"]),
     ("CI/CD workflows", "config", "26, 27", [".github/*", ".github/workflows/*"]),
     ("Container, deployment and tooling configuration", "config", "26, 27",
      ["Dockerfile", "Dockerfile.prod", "entrypoint.sh", "litestream.yml",
       "cloudbuild.yaml", "docker-compose.yml", "nginx.conf", "prometheus.yml",
-      "pyproject.toml", "pytest.ini", ".flake8", ".pre-commit-config.yaml",
+      "pyproject.toml", "pytest.ini", ".flake8", ".gitattributes", ".pre-commit-config.yaml",
       ".dockerignore", ".gitignore", ".env*", "environment.yml", "requirements*.txt",
       ".streamlit/*", "test_environment.py", "Makefile"]),
     ("Notebooks (historical; not used by the system)", "line", "26", ["notebooks/*"]),
@@ -62,6 +62,7 @@ AREAS = [
 CODE_SUFFIXES = {".py", ".sh", ".yml", ".yaml", ".toml", ".ini", ".conf", ".ipynb",
                  ".txt", ".cfg", ""}
 NOT_CODE_DIRS = ("docs/", "data/", "research/flood_experiments/results/",
+                 "research/fusion_replay/data/", "research/fusion_replay/results/",
                  "research/flood_experiments/model/", "research/flood_experiments/data/")
 DEPTH_LABEL = {
     "line": "Every executable line",
