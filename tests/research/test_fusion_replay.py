@@ -4,8 +4,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from research.fusion_replay import analysis as A
-from research.fusion_replay.risk import forecast_risk, observed_risk, risk_index
+# Research-only dependency (requirements-research.txt); the platform CI
+# does not install it, so these checks run locally and skip there.
+pytest.importorskip("scipy")
+
+from research.fusion_replay import analysis as A  # noqa: E402
+from research.fusion_replay.risk import forecast_risk, observed_risk, risk_index  # noqa: E402
 
 
 def test_risk_index_matches_notebook_formula():
